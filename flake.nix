@@ -1,0 +1,141 @@
+{
+  description = "C Flake using flake parts";
+
+  inputs = {
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
+    flake-parts.url = "github:hercules-ci/flake-parts";
+
+    stack-lang-c = {
+        url = "github:alexjercan/stack-lang-c";
+    };
+  };
+
+  outputs = inputs @ {
+    self,
+    nixpkgs,
+    flake-parts,
+    ...
+  }: let
+    lib = nixpkgs.lib;
+  in
+    flake-parts.lib.mkFlake {inherit inputs;} {
+      imports = [
+        # To import an internal flake module: ./other.nix
+        # To import an external flake module:
+        #   1. Add foo to inputs
+        #   2. Add foo as a parameter to the outputs function
+        #   3. Add here: foo.flakeModule
+      ];
+      systems = ["x86_64-linux" "aarch64-linux" "aarch64-darwin" "x86_64-darwin"];
+      perSystem = {
+        pkgs,
+        self',
+        system,
+        ...
+      }: let
+        aocPrefix = "aoc2026-day";
+        aocPrefixLength = lib.strings.stringLength aocPrefix;
+        buildDayPackage = {dayString}:
+          pkgs.stdenv.mkDerivation {
+            pname = "${aocPrefix}${dayString}";
+            version = "1.0.0";
+
+            src = ./.;
+
+            nativeBuildInputs = [inputs.stack-lang-c.packages.${system}.slc];
+            STACK_HOME = "${inputs.stack-lang-c.packages.${system}.slc}";
+
+            buildPhase = ''
+              mkdir -p dist
+              slc src/day${dayString}.stack -o dist/day${dayString}
+            '';
+
+            installPhase = ''
+              mkdir -p $out/bin
+              cp dist/day${dayString} $out/bin/${aocPrefix}${dayString}
+            '';
+          };
+      in {
+        # Per-system attributes can be defined here. The self' and inputs'
+        # module parameters provide easy access to attributes of the same
+        # system.
+        _module.args.pkgs = import self.inputs.nixpkgs {
+          inherit system;
+          config.allowUnfree = true;
+          config.cudaSupport.enable = true;
+        };
+
+        packages =
+          (
+            lib.genAttrs
+            (map (n: lib.strings.concatStrings [aocPrefix (lib.strings.fixedWidthString 2 "0" (toString n))]) (lib.range 1 12))
+            (
+              aocString: let
+                dayString = lib.strings.substring aocPrefixLength (lib.strings.stringLength aocString - aocPrefixLength) aocString;
+              in
+                buildDayPackage {inherit dayString;}
+            )
+          )
+          // {
+            aoc2026 = pkgs.writeShellApplication {
+              name = "aoc2026";
+              runtimeInputs = [
+                self'.packages."${aocPrefix}01"
+              ];
+              text =
+                /*
+                bash
+                */
+                ''
+                  set +o errexit
+                  set +o pipefail
+
+                  Color_Off='\033[0m'
+
+                  IRed='\033[0;91m'
+                  IGreen='\033[0;92m'
+                  IYellow='\033[0;93m'
+
+                  BIGreen='\033[1;92m'
+
+                  echo -e "$BIGreen""Advent of Code 2026$Color_Off"
+
+                  star="\e[5;33m*\e[0m\e[1;32m"
+                  o="\e[0m\e[1;31mo\e[0m\e[1;32m"
+
+                  echo -e "
+                          $star
+                         /.\\
+                        /$o..\\
+                        /..$o\\
+                       /.$o..$o\\
+                       /...$o.\\
+                      /..$o....\\
+                      ^^^[_]^^^
+                  "
+
+                  echo -e "$IRed""--- Day 1: _ ---""$Color_Off"
+                  ${aocPrefix}01 < ./input/day01.input
+                '';
+            };
+            aoc2026-get = pkgs.writeShellApplication {
+              name = "aoc2026-get";
+              runtimeInputs = [pkgs.curl];
+              text = builtins.readFile ./scripts/aoc2026-get.sh;
+            };
+          };
+
+        devShells.default = pkgs.mkShell {
+          STACK_HOME = "${inputs.stack-lang-c.packages.${system}.slc}";
+          packages = [
+            inputs.stack-lang-c.packages.${system}.slc
+          ];
+        };
+      };
+      flake = {
+        # The usual flake attributes can be defined here, including system-
+        # agnostic ones like nixosModule and system-enumerating ones, although
+        # those are more easily expressed in perSystem.
+      };
+    };
+}
