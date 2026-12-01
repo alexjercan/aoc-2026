@@ -47,7 +47,7 @@ func array.sort<idx_num> (array) () in
                 match i j in
                     xs i array.get unwrap idx_num.* idx_num.num -- x
                     xs j array.get unwrap idx_num.* idx_num.num -- y
-                    - 0 < if xs i j array.swap fi
+                    - 0 > if xs i j array.swap fi
                     i j 1 +
                 end
             pool -- i, j
@@ -59,7 +59,7 @@ func array.sort<idx_num> (array) () in
     end
 end
 
-func part1 (array) (int) in -- (array<int>) -> (result)
+func solution (array) () in -- (array<int>) -> ()
     array-counter swp 0 while -- counter, input, idx
         dup2 swp array.count < -- ..., ok
     loop
@@ -91,6 +91,20 @@ func part1 (array) (int) in -- (array<int>) -> (result)
     pool
 
     pop2 dup array.sort<idx_num> -- nums
+    dup -- nums, ...
+
+    1 swp 0 while -- result, nums, idx
+        dup 3 <
+    loop
+        dup2 over -- ..., nums, idx, nums
+        array.count swp -  1 - -- ..., nums, -idx
+        array.get unwrap -- ..., ptr
+        idx_num.* idx_num.idx -- result, nums, idx, val
+
+        rot4 * rot' 1 +
+    pool
+
+    pop2 "Part1: " string.stdout int.show string.stdout "\n" string.stdout
 
     1 swp 0 while -- result, nums, idx
         dup 3 <
@@ -101,12 +115,12 @@ func part1 (array) (int) in -- (array<int>) -> (result)
         rot4 * rot' 1 +
     pool
 
-    pop2
+    pop2 "Part2: " string.stdout int.show string.stdout "\n" string.stdout
 end
 
 func main () (int) in
     string.stdin parse -- array<int>
-    part1 int.show string.stdout "\n" string.stdout -- ()
+    solution  -- ()
 
     0
 end
