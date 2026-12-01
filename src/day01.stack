@@ -1,5 +1,112 @@
 @import "stdlib"
 
+const MAX_VALUE 1000
+
+func ptr.memset (ptr, int, int) (ptr) in -- s, c, n
+    match s c n in
+        0 while -- idx
+            dup n < -- ..., ok
+        loop -- idx
+            dup s -- idx, idx, s
+            swp ptr.+ -- idx, s+idx
+            c int.& 1 ptr.@ pop 1 + -- idx+1
+        pool
+
+        pop s
+    end
+end
+
+func array-counter () (ptr) in
+    MAX_VALUE int.sizeof * ptr.alloc -- ptr
+    0 MAX_VALUE ptr.memset -- ptr
+end
+
+func parse (string) (array) in -- (input) -> (array<int>)
+    int.sizeof array.init.with_sz swp while -- array, input
+        dup string.len 0 > -- array, input, ok
+    loop -- array, rest, str
+        "\n" string.split -- array, str, rest
+        swp int.read unwrap -- array, rest, num
+        rot dup rot -- rest, array, array, num
+        int.& array.append unwrap -- rest, array
+        swp -- array, input
+    pool
+
+    pop
+end
+
+data idx_num (int idx, int num)
+
+func array.sort<idx_num> (array) () in
+    match xs in
+        0 while -- i
+            dup xs array.count < loop -- i
+
+            dup 1 + while -- i, j
+            dup xs array.count < loop -- i, j
+                match i j in
+                    xs i array.get unwrap idx_num.* idx_num.num -- x
+                    xs j array.get unwrap idx_num.* idx_num.num -- y
+                    - 0 < if xs i j array.swap fi
+                    i j 1 +
+                end
+            pool -- i, j
+
+            pop 1 +
+        pool -- i
+
+        pop
+    end
+end
+
+func part1 (array) (int) in -- (array<int>) -> (result)
+    array-counter swp 0 while -- counter, input, idx
+        dup2 swp array.count < -- ..., ok
+    loop
+        dup2 array.get unwrap int.*
+        match counter arr idx num in
+            counter num int.sizeof * ptr.+
+            int.* 1 + -- val
+
+            counter num int.sizeof * ptr.+
+            swp int.& int.sizeof ptr.@ pop -- ()
+
+            counter arr idx 1 +
+        end
+    pool
+
+    pop2 -- counter
+
+    idx_num.sizeof array.init.with_sz swp 0 while -- nums, counter, idx
+        dup MAX_VALUE < -- ..., ok
+    loop
+        dup2 int.sizeof * ptr.+ int.* -- val
+        match nums counter idx val in
+            0 val < if
+                nums idx val idx_num.init idx_num.& array.append unwrap
+            fi
+
+            nums counter idx 1 +
+        end
+    pool
+
+    pop2 dup array.sort<idx_num> -- nums
+
+    1 swp 0 while -- result, nums, idx
+        dup 3 <
+    loop
+        dup2 array.get unwrap -- ..., ptr
+        idx_num.* idx_num.idx -- result, nums, idx, val
+
+        rot4 * rot' 1 +
+    pool
+
+    pop2
+end
+
 func main () (int) in
+    string.stdin parse -- array<int>
+    part1 int.show string.stdout "\n" string.stdout -- ()
+
     0
 end
