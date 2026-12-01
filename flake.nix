@@ -93,8 +93,8 @@
                   Color_Off='\033[0m'
 
                   IRed='\033[0;91m'
-                  IGreen='\033[0;92m'
-                  IYellow='\033[0;93m'
+                  # IGreen='\033[0;92m'
+                  # IYellow='\033[0;93m'
 
                   BIGreen='\033[1;92m'
 
@@ -114,7 +114,7 @@
                       ^^^[_]^^^
                   "
 
-                  echo -e "$IRed""--- Day 1: _ ---""$Color_Off"
+                  echo -e "$IRed""--- Day 1: Dusty Shed ---""$Color_Off"
                   ${aocPrefix}01 < ./input/day01.input
                 '';
             };
