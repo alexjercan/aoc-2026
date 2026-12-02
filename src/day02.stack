@@ -1,0 +1,130 @@
+@import "stdlib"
+
+-- roygbv
+
+const R "r" byte.ord
+const O "o" byte.ord
+const Y "y" byte.ord
+const G "g" byte.ord
+const B "b" byte.ord
+const V "v" byte.ord
+
+func byte.ord (string) (int) in
+    0 string.!!
+end
+
+func string.trim_right (string) (string) in
+    match s in
+        s string.len while -- n
+            dup 0 > if
+                dup 1 - -- n, n-1
+                s swp string.!! byte.isspace -- n, bool
+            else false fi
+        loop
+            1 -
+        pool -- n-x
+        match n in
+            s 0 n string.substr
+        end
+    end
+end
+
+func map_roygbv (int) (int) in -- (ch) -> (0..5)
+    match ch in
+        ch R = if 0
+        else ch O = if 1
+        else ch Y = if 2
+        else ch G = if 3
+        else ch B = if 4
+        else ch V = if 5
+        else -100
+        fi fi fi fi fi fi
+    end
+end
+
+func step (int, int) (int) in -- (pos, ch) -> (steps)
+    match pos ch in
+        ch map_roygbv -- 0..5
+        pos 6 mod -- 0..5
+        - -- if the diff is less or equal to zero I need to 6+
+        dup 1 < if 6 + fi
+    end
+end
+
+data roygbv (int r, int o, int y, int g, int b, int v)
+
+func count_roygbv (string) (roygbv) in
+    match str in
+        0 0 0 0 0 0 roygbv.init 0 while -- res, idx
+            dup str string.len <
+        loop
+            match res idx in
+            str idx string.!! -- ch
+            match ch in
+                ch R = if res res roygbv.r 1 + roygbv.r.set
+                else ch O = if res res roygbv.o 1 + roygbv.o.set
+                else ch Y = if res res roygbv.y 1 + roygbv.y.set
+                else ch G = if res res roygbv.g 1 + roygbv.g.set
+                else ch B = if res res roygbv.b 1 + roygbv.b.set
+                else ch V = if res res roygbv.v 1 + roygbv.v.set
+                fi fi fi fi fi fi
+            end
+
+            res idx 1 +
+            end
+        pool
+
+        pop
+    end
+end
+
+func update_pos (int, int, int) (int) in -- (pos, ch, count) -> (pos')
+    match pos ch count in
+        count 0 > if
+            pos
+            pos ch step +
+            count 1 - 6 * +
+        else
+            pos
+        fi
+    end
+end
+
+func compute_max (roygbv) (int) in
+    match x in
+        0
+        R x roygbv.r update_pos
+        V x roygbv.v update_pos
+        B x roygbv.b update_pos
+        G x roygbv.g update_pos
+        Y x roygbv.y update_pos
+        O x roygbv.o update_pos
+    end
+end
+
+func solution (string) () in
+    match str in
+        0 0 while -- pos, idx
+            dup str string.len <
+        loop
+            match pos idx in
+                pos str idx string.!! step -- steps
+                -- dup int.show string.stdout "\n" string.stdout
+
+                pos +
+                idx 1 +
+            end
+        pool
+
+        pop "Part1: " string.stdout int.show string.stdout "\n" string.stdout
+
+        str count_roygbv compute_max
+        "Part2: " string.stdout int.show string.stdout "\n" string.stdout
+    end
+end
+
+func main () (int) in
+    string.stdin string.trim_right -- string
+    solution -- ()
+    0
+end
