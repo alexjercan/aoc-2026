@@ -81,6 +81,7 @@
               name = "aoc2026";
               runtimeInputs = [
                 self'.packages."${aocPrefix}01"
+                self'.packages."${aocPrefix}02"
               ];
               text =
                 /*
@@ -93,7 +94,7 @@
                   Color_Off='\033[0m'
 
                   IRed='\033[0;91m'
-                  # IGreen='\033[0;92m'
+                  IGreen='\033[0;92m'
                   # IYellow='\033[0;93m'
 
                   BIGreen='\033[1;92m'
@@ -116,6 +117,9 @@
 
                   echo -e "$IRed""--- Day 1: Dusty Shed ---""$Color_Off"
                   ${aocPrefix}01 < ./input/day01.input
+
+                  echo -e "$IGreen""--- Day 2: Fulminating Farmland ---""$Color_Off"
+                  ${aocPrefix}02 < ./input/day02.input
                 '';
             };
             aoc2026-get = pkgs.writeShellApplication {

@@ -111,11 +111,11 @@
         "nixpkgs": "nixpkgs_2"
       },
       "locked": {
-        "lastModified": 1795430854,
-        "narHash": "sha256-nnNWWUKxkCkyjocJpUwUSxcFnJ8xpoBpd2FBkDdQqmc=",
+        "lastModified": 1796199270,
+        "narHash": "sha256-6LuluY9JNYhdHLXZBKf/3+tjQg6ldRT1KDMqhJmaoL0=",
         "owner": "alexjercan",
         "repo": "stack-lang-c",
-        "rev": "5e6a10dbb82b76a62a9c8911441011cf3dc86add",
+        "rev": "b410a0ea2fa545bdabe3467896e3e0cd0344960f",
         "type": "github"
       },
       "original": {

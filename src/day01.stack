@@ -2,20 +2,6 @@
 
 const MAX_VALUE 1000
 
-func ptr.memset (ptr, int, int) (ptr) in -- s, c, n
-    match s c n in
-        0 while -- idx
-            dup n < -- ..., ok
-        loop -- idx
-            dup s -- idx, idx, s
-            swp ptr.+ -- idx, s+idx
-            c int.& 1 ptr.@ pop 1 + -- idx+1
-        pool
-
-        pop s
-    end
-end
-
 func array-counter () (ptr) in
     MAX_VALUE int.sizeof * ptr.alloc -- ptr
     0 MAX_VALUE ptr.memset -- ptr
