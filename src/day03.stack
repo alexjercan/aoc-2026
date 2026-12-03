@@ -88,11 +88,62 @@ func grid.count_aligned (ptr, int, int) (int) in -- (vs, w, h) -> (count)
     end
 end
 
+func grid.tree_indices (ptr, int) (array) in -- (vs, size) -> (trees)
+    match vs size in
+        int.sizeof array.init.with_sz 0 while dup size < loop
+            match trees i in
+                vs i ptr.+ byte.init 1 = if
+                    trees i int.& array.append unwrap
+                fi
+                trees i 1 +
+            end
+        pool pop
+    end
+end
+
+func grid.count_all (ptr, int, int) (int) in -- (vs, w, h) -> (count)
+    match vs w h in
+        vs w h * grid.tree_indices match trees in
+            trees array.count match n in
+                0 0 while dup n < loop
+                    match i in
+                        trees i array.get unwrap int.* dup w / swp w mod
+                        match ar ac in
+                            0 while dup n < loop
+                                match count j in
+                                    count
+                                    i j = not if
+                                        trees j array.get unwrap int.* dup w / swp w mod
+                                        match br bc in
+                                            br ar - bc ac - match dr dc in
+                                                vs w h ar dc - ac dr + grid.at if
+                                                    vs w h br dc - bc dr + grid.at if
+                                                        1 +
+                                                    fi
+                                                fi
+                                            end
+                                        end
+                                    fi
+                                    j 1 +
+                                end
+                            pool pop
+                        end
+                        i 1 +
+                    end
+                pool pop
+            end
+            trees array.items ptr.free
+        end
+        4 /
+    end
+end
+
 func solution (string) () in
     match str in
         str grid.parse
 
         "Part1: " string.stdout dup3 grid.count_aligned int.show string.stdout "\n" string.stdout
+        "Part2: " string.stdout dup3 grid.count_all int.show string.stdout "\n" string.stdout
 
         pop3
     end
