@@ -1,0 +1,105 @@
+@import "stdlib"
+
+const byte.nl "\n" byte.ord
+const byte.hash "#" byte.ord
+
+func grid.parse.width (string) (int) in
+    "\n" string.index unwrap
+end
+
+func grid.parse.height (string) (int) in
+    dup grid.parse.width -- string, w
+    swp string.len 1 + swp -- len+1, w
+    1 + / -- height
+end
+
+func grid.parse (string) (ptr, int, int) in -- (s) -> (vs, w, h)
+    dup match s in
+        s grid.parse.width
+        s grid.parse.height
+    end
+    dup2 * ptr.alloc
+
+    match s w h vs in
+        0 0 while dup s string.len < loop
+            match i j in
+                s j string.!! byte.hash = if
+                    vs i ptr.+ 1 int.& 1 ptr.@ pop
+                fi
+
+                s j string.!! byte.nl = if i else i 1 + fi j 1 +
+            end
+        pool pop2
+
+        vs w h
+    end
+end
+
+func grid.at (ptr, int, int, int, int) (bool) in -- (vs, w, h, x, y) -> (yes)
+    match vs w h row col in
+        row h < row 0 >= and if
+            col w < col 0 >= and if
+                vs row w * col + ptr.+ byte.init 1 =
+            else
+                false
+            fi
+        else
+            false
+        fi
+    end
+end
+
+func int.min (int, int) (int) in
+    match x y in
+        x y < if x else y fi
+    end
+end
+
+func grid.count_aligned (ptr, int, int) (int) in -- (vs, w, h) -> (count)
+    match vs w h in
+        0 0 while dup h < loop
+            match row in
+                0 while dup w < loop
+                    match col in
+                        vs w h row col grid.at if
+                            1 while dup w row - h col - int.min < loop
+                                match count side in
+                                    vs w h row col side + grid.at
+                                    vs w h row side + col grid.at
+                                    vs w h row side + col side + grid.at
+                                    and and if
+                                        count 1 +
+                                    else
+                                        count
+                                    fi
+
+                                    side 1 +
+                                end
+                            pool pop
+                        fi
+
+                        col 1 +
+                    end
+                pool pop
+
+                row 1 +
+            end
+        pool pop
+    end
+end
+
+func solution (string) () in
+    match str in
+        str grid.parse
+
+        "Part1: " string.stdout dup3 grid.count_aligned int.show string.stdout "\n" string.stdout
+
+        pop3
+    end
+end
+
+func main () (int) in
+    string.stdin string.trim_right -- string
+    solution -- ()
+    0
+end
