@@ -38,12 +38,12 @@ func barcode.conflicts (string) (ptr) in -- (str) (bs)
         bs 0 str string.len ptr.memset pop
 
         0 while dup str string.len < loop
-            match i in
-                str i string.!! ANY = not if
+            dup str swp string.!! match i a in
+                a ANY = not if
                     i 1 + while dup str string.len < loop
                         match j in
-                            str j string.!! ANY = not -- not ?
-                            str j string.!! str i string.!! = not -- not equal
+                            str j string.!! dup ANY = not -- not ?
+                            swp a = not -- not equal
                             and if
                                 bs j i - ptr.+ 1 int.& 1 ptr.@ pop -- write 1 if conflict
                             fi
@@ -61,7 +61,7 @@ func barcode.conflicts (string) (ptr) in -- (str) (bs)
     end
 end
 
-func barcode.is_period_valid (ptr, int, int) (bool) in -- (bs, len, period) (yes)
+func barcode.has_conflict (ptr, int, int) (bool) in -- (bs, len, period) (yes)
     match bs l p in
         true p while dup l < loop
             match yes i in
@@ -73,13 +73,13 @@ func barcode.is_period_valid (ptr, int, int) (bool) in -- (bs, len, period) (yes
     end
 end
 
-func solution.part1.optimized (string) (int) in
+func solution.period (string) (int) in
     dup barcode.conflicts over string.len -- s, bs, len
     match s bs l in
         1 while
             match p in
                 p p l < if
-                    bs l p barcode.is_period_valid not
+                    bs l p barcode.has_conflict not
                 else
                     false
                 fi
@@ -93,13 +93,13 @@ func solution (string) () in
 
     0 swp while dup string.len 0 > loop -- res, input
         "\n" string.split -- res, line, rest
-        swp solution.part1.optimized rot +  -- rest, res
+        swp solution.period rot +  -- rest, res
         swp
     pool pop
 
     "Part1: " string.stdout int.show string.stdout "\n" string.stdout
 
-    string.unlines solution.part1.optimized
+    string.unlines solution.period
     "Part2: " string.stdout int.show string.stdout "\n" string.stdout
 
 end
