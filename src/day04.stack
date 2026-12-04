@@ -8,62 +8,100 @@ const B "b" byte.ord
 const V "v" byte.ord
 const ANY "?" byte.ord
 
-func int.min (int, int) (int) in
-    match x y in
-        x y < if x else y fi
+func string.unlines (string) (string) in
+    -- XXX: Generated with ChatGPT because I was lazy to just do a while loop
+    -- and use `string.concat` and here I found it interesting that the clanker
+    -- actually did it "memory efficient" because in my shit language
+    -- `string.concat` wouldn't free the memory
+
+    match s in
+        s string.len string.memory-needed ptr.alloc match dst in
+            0 0 while dup s string.len < loop -- n, i
+                match n i in
+                    s i string.!! "\n" byte.ord = if
+                        n
+                    else
+                        dst n ptr.+ s string.str i ptr.+ 1 ptr.@ pop
+                        n 1 +
+                    fi
+                    i 1 +
+                end
+            pool pop -- n
+            dst string.init
+       end
     end
 end
 
--- basically here compare strncmp a to b and return a with no `?` and yes/no
-func barcode.equal (string, string) (string, bool) in -- (a, b) (a', yes)
-    match as bs in
-        "" true 0 while dup as string.len bs string.len int.min < loop
-            match res yes i in
-                as i string.!! bs i string.!! match a b in
-                    a ANY = if
-                        res b byte.chr string.concat yes
-                    else
-                        res a byte.chr string.concat
-                        b ANY = a b = or yes and
-                    fi
-                end
+func barcode.conflicts (string) (ptr) in -- (str) (bs)
+    dup string.len ptr.alloc -- bs
+    match str bs in
+        bs 0 str string.len ptr.memset pop
 
-                i 1 +
+        0 while dup str string.len < loop
+            match i in
+                str i string.!! ANY = not if
+                    i 1 + while dup str string.len < loop
+                        match j in
+                            str j string.!! ANY = not -- not ?
+                            str j string.!! str i string.!! = not -- not equal
+                            and if
+                                bs j i - ptr.+ 1 int.& 1 ptr.@ pop -- write 1 if conflict
+                            fi
+
+                            j 1 +
+                        end
+                    pool pop
+                fi
+
+            i 1 +
+            end
+        pool pop
+
+        bs
+    end
+end
+
+func barcode.is_period_valid (ptr, int, int) (bool) in -- (bs, len, period) (yes)
+    match bs l p in
+        true p while dup l < loop
+            match yes i in
+                bs i ptr.+ byte.init 0 = yes and
+
+                i p +
             end
         pool pop
     end
 end
 
--- strcmp with the substring but if `?` then it's considered ANY
--- The part that sucks here is that `?` needs to keep state...
-func barcode.subequal (string, string) (bool) in -- (sub, string) (yes)
-    true while over string.len 0 > loop -- sub, str, yes
-        match sub str yes in
-            sub str barcode.equal yes and -- sub' yes'
-            str sub string.len string.split_at swp pop swp
-        end
-    pool rot' pop2
-end
-
-func solution.part1.line_cost (string) (int) in
-    dup string.len swp dup string.len 1 - -- min, line, len
-    while dup 0 > loop -- min, line, len
-        match m line l in
-            line l string.split_at -- sub, str
-            barcode.subequal if l else m fi -- min
-            line l 1 - -- min, line, len
-        end
-    pool pop2
+func solution.part1.optimized (string) (int) in
+    dup barcode.conflicts over string.len -- s, bs, len
+    match s bs l in
+        1 while
+            match p in
+                p p l < if
+                    bs l p barcode.is_period_valid not
+                else
+                    false
+                fi
+            end
+        loop 1 + pool
+    end
 end
 
 func solution (string) () in
+    dup
+
     0 swp while dup string.len 0 > loop -- res, input
         "\n" string.split -- res, line, rest
-        swp solution.part1.line_cost rot +  -- rest, res
+        swp solution.part1.optimized rot +  -- rest, res
         swp
     pool pop
 
     "Part1: " string.stdout int.show string.stdout "\n" string.stdout
+
+    string.unlines solution.part1.optimized
+    "Part2: " string.stdout int.show string.stdout "\n" string.stdout
+
 end
 
 func main () (int) in
