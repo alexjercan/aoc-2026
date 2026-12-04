@@ -1,0 +1,73 @@
+@import "stdlib"
+
+const R "r" byte.ord
+const O "o" byte.ord
+const Y "y" byte.ord
+const G "g" byte.ord
+const B "b" byte.ord
+const V "v" byte.ord
+const ANY "?" byte.ord
+
+func int.min (int, int) (int) in
+    match x y in
+        x y < if x else y fi
+    end
+end
+
+-- basically here compare strncmp a to b and return a with no `?` and yes/no
+func barcode.equal (string, string) (string, bool) in -- (a, b) (a', yes)
+    match as bs in
+        "" true 0 while dup as string.len bs string.len int.min < loop
+            match res yes i in
+                as i string.!! bs i string.!! match a b in
+                    a ANY = if
+                        res b byte.chr string.concat yes
+                    else
+                        res a byte.chr string.concat
+                        b ANY = a b = or yes and
+                    fi
+                end
+
+                i 1 +
+            end
+        pool pop
+    end
+end
+
+-- strcmp with the substring but if `?` then it's considered ANY
+-- The part that sucks here is that `?` needs to keep state...
+func barcode.subequal (string, string) (bool) in -- (sub, string) (yes)
+    true while over string.len 0 > loop -- sub, str, yes
+        match sub str yes in
+            sub str barcode.equal yes and -- sub' yes'
+            str sub string.len string.split_at swp pop swp
+        end
+    pool rot' pop2
+end
+
+func solution.part1.line_cost (string) (int) in
+    dup string.len swp dup string.len 1 - -- min, line, len
+    while dup 0 > loop -- min, line, len
+        match m line l in
+            line l string.split_at -- sub, str
+            barcode.subequal if l else m fi -- min
+            line l 1 - -- min, line, len
+        end
+    pool pop2
+end
+
+func solution (string) () in
+    0 swp while dup string.len 0 > loop -- res, input
+        "\n" string.split -- res, line, rest
+        swp solution.part1.line_cost rot +  -- rest, res
+        swp
+    pool pop
+
+    "Part1: " string.stdout int.show string.stdout "\n" string.stdout
+end
+
+func main () (int) in
+    string.stdin string.trim_right -- string
+    solution -- ()
+    0
+end

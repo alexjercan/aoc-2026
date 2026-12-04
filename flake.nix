@@ -83,6 +83,7 @@
                 self'.packages."${aocPrefix}01"
                 self'.packages."${aocPrefix}02"
                 self'.packages."${aocPrefix}03"
+                self'.packages."${aocPrefix}04"
               ];
               text =
                 /*
@@ -124,6 +125,9 @@
 
                   echo -e "$IYellow""--- Day 3: Foggy Forest ---""$Color_Off"
                   ${aocPrefix}03 < ./input/day03.input
+
+                  echo -e "$IRed""--- Day 4: Perilous Pier ---""$Color_Off"
+                  ${aocPrefix}04 < ./input/day04.input
                 '';
             };
             aoc2026-get = pkgs.writeShellApplication {
