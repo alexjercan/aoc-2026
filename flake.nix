@@ -84,6 +84,7 @@
                 self'.packages."${aocPrefix}02"
                 self'.packages."${aocPrefix}03"
                 self'.packages."${aocPrefix}04"
+                self'.packages."${aocPrefix}05"
               ];
               text =
                 /*
@@ -128,7 +129,18 @@
 
                   echo -e "$IRed""--- Day 4: Perilous Pier ---""$Color_Off"
                   ${aocPrefix}04 < ./input/day04.input
+
+                  echo -e "$IGreen""--- Day 5: Rhythmic Factory ---""$Color_Off"
+                  ${aocPrefix}05 < ./input/day05.input
                 '';
+            };
+            aoc2026-fmt = pkgs.writeShellApplication {
+              name = "aoc2026-fmt";
+              runtimeInputs = [inputs.stack-lang-c.packages.${system}.slc];
+              text = ''
+                export STACK_HOME="${inputs.stack-lang-c.packages.${system}.slc}"
+                slc fmt "$@" src/day[0-9][0-9].stack
+              '';
             };
             aoc2026-get = pkgs.writeShellApplication {
               name = "aoc2026-get";
