@@ -195,11 +195,13 @@ func solution.part2 (array) (int) in -- (array<button>) (res)
 
                         i 1 +
                     end
-                pool pop -- sum
+                pool
+                pop -- sum
 
                 idx 1 +
             end
-        pool pop
+        pool
+        pop
     end
 end
 
