@@ -213,7 +213,8 @@ func graph.bfs.visit_neighbors (array, array, array, int) () in -- graph, queue,
                     fi
                 end
                 1 +
-            pool pop
+            pool
+            pop
         end
     end
 end
@@ -225,7 +226,8 @@ func graph.bfs (array, int) (array) in -- graph, start ID -> distances by graph 
             0 while dup graph array.count < loop -- idx
                 distances -1 int.& array.append unwrap
                 1 +
-            pool pop
+            pool
+            pop
 
             graph start graph.index unwrap match index in
                 distances index 0 int.& array.set unwrap -- set start to zero
@@ -236,7 +238,8 @@ func graph.bfs (array, int) (array) in -- graph, start ID -> distances by graph 
                 queue over array.get unwrap int.* -- idx, v
                 graph queue distances rot4 graph.bfs.visit_neighbors
                 1 +
-            pool pop
+            pool
+            pop
 
             queue array.items ptr.free
             distances
@@ -265,7 +268,8 @@ func solution.part1 (array, array) () in -- graph, corners
                     end
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
             a array.items ptr.free
             b array.items ptr.free
             c array.items ptr.free
@@ -292,7 +296,8 @@ func graph.closest_corner (array, array, array) (int, int) in -- graph, corners,
                 end
                 i 1 +
             end
-        pool pop
+        pool
+        pop
     end
 end
 
@@ -374,7 +379,8 @@ func solution.part2 (array, array) () in -- graph, corners
                                             end
                                             orientation 1 +
                                         end
-                                    pool pop
+                                    pool
+                                    pop
                                 end
                             end
                         else
