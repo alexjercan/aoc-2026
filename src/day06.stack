@@ -1,0 +1,109 @@
+@import "stdlib"
+
+data node (int key, array nodes) -- array<int>
+
+func parse.array<int> (string) (array) in -- array<int>
+    int.sizeof array.init.with_sz swp -- arr, input
+
+    while "," string.split over string.len 0 > loop -- arr, num, rest
+        rot' int.read unwrap -- rest, arr, num
+        dup2 int.& array.append unwrap pop -- rest, arr'
+        swp
+    pool pop2
+end
+
+func parse.node (string) (node) in
+    "-" string.split
+
+    match key nodes in
+        key int.read unwrap
+        nodes parse.array<int>
+        node.init
+    end
+end
+
+func graph.insert.pair (array, int, int) () in -- graph, key, val
+    match graph key val in
+        0 while dup graph array.count < loop -- idx
+            graph over array.get unwrap node.*
+            match idx n in
+                n node.key val = if
+                    n node.nodes key int.& array.append unwrap -- ()
+                fi
+
+                idx 1 +
+            end
+        pool pop
+    end
+end
+
+func graph.unordered (array) (array) in -- (array<node>) -> (array<node>)
+    dup array.copy unwrap dup array.count match graph res v in
+        0 while dup v < loop -- idx
+            graph over array.get unwrap node.* -- idx, node
+            dup node.key swp node.nodes -- idx, key, vals
+            0 swp while dup2 array.count < loop -- idx, key, jdx, vals
+                match key jdx vals in
+                    res key vals jdx array.get unwrap int.* graph.insert.pair -- ()
+                    key jdx 1 + vals
+                end
+            pool pop3
+
+            1 +
+        pool pop
+
+        res
+    end
+end
+
+func parse (string) (array) in -- (input) (array<node>)
+    node.sizeof array.init.with_sz swp -- graph, input
+
+    while "\n" string.split over string.len 0 > loop -- graph, line, rest
+        rot' parse.node  -- rest, graph, node
+        dup2 node.& array.append unwrap pop -- rest, graph'
+        swp
+    pool pop2
+
+    graph.unordered
+end
+
+func node.print (node) () in
+    match n in
+        n node.key int.show string.stdout
+        "-" string.stdout
+        n node.nodes match nodes in
+            0 while dup nodes array.count < loop
+                match i in
+                    i 0 > if "," string.stdout fi
+                    nodes i array.get unwrap int.* int.show string.stdout
+                    i 1 +
+                end
+            pool pop
+        end
+        "\n" string.stdout
+    end
+end
+
+func graph.print (array) () in
+    match graph in
+        0 while dup graph array.count < loop
+            match i in
+                graph i array.get unwrap node.* node.print
+                i 1 +
+            end
+        pool pop
+    end
+end
+
+func solution (string) () in
+    parse match graph in
+        graph graph.print
+    end
+end
+
+func main () (int) in
+    string.stdin string.trim_right -- string
+    solution -- ()
+    0
+end
