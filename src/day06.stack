@@ -1,6 +1,7 @@
 @import "stdlib"
 
 data node (int key, array nodes) -- array<int>
+data point (int x, int y)
 
 func parse.array<int> (string) (array) in -- array<int>
     int.sizeof array.init.with_sz swp -- arr, input
@@ -273,10 +274,126 @@ func solution.part1 (array, array) () in -- graph, corners
     end
 end
 
+func graph.closest_corner (array, array, array) (int, int) in -- graph, corners, distances from first corner -> ID, distance
+    match graph cs distances in
+        cs 1 array.get unwrap int.*
+        dup graph swp graph.index unwrap distances swp array.get unwrap int.*
+        2 while dup cs array.count < loop -- best ID, best distance, idx
+            match best length i in
+                cs i array.get unwrap int.* match candidate in
+                    graph candidate graph.index unwrap
+                    distances swp array.get unwrap int.* match distance in
+                        distance length < if
+                            candidate distance
+                        else
+                            best length
+                        fi
+                    end
+                end
+                i 1 +
+            end
+        pool pop
+    end
+end
+
+func graph.point (array, array, int, int) (point) in -- da, db, length, graph index
+    match da db length i in
+        da i array.get unwrap int.* db i array.get unwrap int.* match a b in
+            a b - length + 2 / match x in
+                x a x - point.init
+            end
+        end
+    end
+end
+
+func point.orient (point, int) (point) in -- point, orientation 0..7
+    match p orientation in
+        p point.x p point.y orientation 4 >= if swp fi
+        match x y in
+            orientation 2 mod 0 = if x else 0 x - fi
+            orientation 2 / 2 mod 0 = if y else 0 y - fi
+            point.init
+        end
+    end
+end
+
+func point.translate (point, point) (point) in -- point, offset
+    match p offset in
+        p point.x offset point.x +
+        p point.y offset point.y +
+        point.init
+    end
+end
+
+func point.at (point, int, int) (bool) in -- point, expected x, expected y
+    match p x y in
+        p point.x x = p point.y y = and
+    end
+end
+
+func solution.part2 (array, array) () in -- graph, corners
+    -- Clanker generated: I mean the idea is to get 2 corners that are next to each other
+    -- then if you compute the distance with BFS to a node, then you get a common "height" and also some common "width"
+    -- basically distance from A = x + y and distance from B = L - x + y and thus you can compute x and y of that node
+    --              node
+    --               |
+    --               | y
+    --               |
+    -- A ----- x ----+---- L - x ----- B
+    -- and initially position for A I assumed to be 0,0 and for B L,0 so basically you just have to
+    -- rotate/mirror the "board" until you get the node1,2,3 in the specified positions (8 options)
+    -- and then you apply that transformation on the 2026 node
+
+    match graph cs in
+        graph cs 0 array.get unwrap int.* graph.bfs match da in
+            -- The closest other corner B is adjacent to A. Their distance is L.
+            graph cs da graph.closest_corner match b length in
+                graph b graph.bfs match db in
+                    da db length graph 1 graph.index unwrap graph.point
+                    da db length graph 2 graph.index unwrap graph.point
+                    da db length graph 3 graph.index unwrap graph.point
+                    match p1 p2 p3 in
+                        graph 2026 graph.index if
+                            match i in
+                                da db length i graph.point match target in
+                                    0 while dup 8 < loop
+                                        match orientation in
+                                            p1 orientation point.orient match anchor in
+                                                47 anchor point.x - 30 anchor point.y - point.init match offset in
+                                                    p2 orientation point.orient offset point.translate 29 59 point.at
+                                                    p3 orientation point.orient offset point.translate 56 35 point.at and if
+                                                        target orientation point.orient offset point.translate match result in
+                                                            "Part2: " string.stdout
+                                                            result point.x int.show string.stdout
+                                                            "," string.stdout
+                                                            result point.y int.show string.stdout
+                                                            "\n" string.stdout
+                                                        end
+                                                    fi
+                                                end
+                                            end
+                                            orientation 1 +
+                                        end
+                                    pool pop
+                                end
+                            end
+                        else
+                            pop -- The sample does not contain ID 2026.
+                        fi
+                    end
+                    db array.items ptr.free
+                end
+            end
+            da array.items ptr.free
+        end
+    end
+end
+
 func solution (string) () in
     parse match graph in
         graph graph.corners match cs in
             graph cs solution.part1
+            graph cs solution.part2
             cs array.items ptr.free
         end
     end
