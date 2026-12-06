@@ -134,7 +134,7 @@
                   echo -e "$IGreen""--- Day 5: Rhythmic Factory ---""$Color_Off"
                   ${aocPrefix}05 < ./input/day05.input
 
-                  echo -e "$IYellow""--- Day 6 ---""$Color_Off"
+                  echo -e "$IYellow""--- Day 6: Obscured Airfield ---""$Color_Off"
                   ${aocPrefix}06 < ./input/day06.input
                 '';
             };
