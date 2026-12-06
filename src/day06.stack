@@ -183,58 +183,101 @@ func graph.enqueue_neighbors (array, array, array, int) () in -- graph, queue, v
     end
 end
 
-func graph.bfs.yes (array, array, int) (bool) in -- graph, corners, start
-    int.sizeof array.init.with_sz -- queue
-    int.sizeof array.init.with_sz -- visited
-    match graph corners start queue visited in
-        queue start int.& array.append unwrap -- add start node to queue
-        visited start int.& array.append unwrap -- add start node to visited
-
-        0 0 while
-            dup2 match hits idx in
-                idx queue array.count < hits 0 = and
-            end
-        loop -- hits, idx
-            queue array.count 0 + match layer_end in
-                while dup layer_end < loop -- hits, idx
-                    match idx in
-                        queue idx array.get unwrap int.* match n in
-                            corners n array.contains_int if 1 + fi
-                            graph queue visited n graph.enqueue_neighbors
-                            idx 1 +
-                        end
-                    end
-                pool
-            end
+func graph.index (array, int) (int, bool) in -- graph, node ID -> index, found
+    match graph key in
+        0 while
+            dup graph array.count < if
+                graph over array.get unwrap node.* node.key key = not
+            else
+                false
+            fi
+        loop
+            1 +
         pool
-
-        pop -- hits
-        corners array.count =
-        queue array.items ptr.free
-        visited array.items ptr.free
+        dup graph array.count <
     end
 end
 
-func solution.part1 (array, array, array) () in -- graph, cs, ms
-    match graph cs ms in
-        0 while dup ms array.count < loop
-            ms over array.get unwrap int.* match middle in
-                graph cs middle graph.bfs.yes if
-                    "Part1: " string.stdout middle int.show string.stdout "\n" string.stdout
-                fi
+func graph.bfs.visit_neighbors (array, array, array, int) () in -- graph, queue, distances, index
+    match graph queue distances index in
+        graph index array.get unwrap node.* node.nodes
+        distances index array.get unwrap int.* 1 +
+        match neighbors distance in
+            0 while dup neighbors array.count < loop
+                neighbors over array.get unwrap int.*
+                graph swp graph.index unwrap match next in
+                    distances next array.get unwrap int.* -1 = if -- if distance is -1 it means not visited
+                        distances next distance int.& array.set unwrap -- set distance+1 to the neighbor
+                        queue next int.& array.append unwrap
+                    fi
+                end
+                1 +
+            pool pop
+        end
+    end
+end
+
+func graph.bfs (array, int) (array) in -- graph, start ID -> distances by graph index
+    match graph start in
+        int.sizeof array.init.with_sz int.sizeof array.init.with_sz
+        match distances queue in
+            0 while dup graph array.count < loop -- idx
+                distances -1 int.& array.append unwrap
+                1 +
+            pool pop
+
+            graph start graph.index unwrap match index in
+                distances index 0 int.& array.set unwrap -- set start to zero
+                queue index int.& array.append unwrap -- append start to queue
             end
-            1 +
-        pool
-        pop
+
+            0 while dup queue array.count < loop -- idx
+                queue over array.get unwrap int.* -- idx, v
+                graph queue distances rot4 graph.bfs.visit_neighbors
+                1 +
+            pool pop
+
+            queue array.items ptr.free
+            distances
+        end
+    end
+end
+
+func solution.part1 (array, array) () in -- graph, corners
+    match graph cs in
+        graph cs 0 array.get unwrap int.* graph.bfs
+        graph cs 1 array.get unwrap int.* graph.bfs
+        graph cs 2 array.get unwrap int.* graph.bfs
+        graph cs 3 array.get unwrap int.* graph.bfs
+        match a b c d in
+            0 while dup graph array.count < loop
+                match i in
+                    a i array.get unwrap int.* match distance in
+                        distance 0 >=
+                        b i array.get unwrap int.* distance = and
+                        c i array.get unwrap int.* distance = and
+                        d i array.get unwrap int.* distance = and if
+                            "Part1: " string.stdout
+                            graph i array.get unwrap node.* node.key int.show string.stdout
+                            "\n" string.stdout
+                        fi
+                    end
+                    i 1 +
+                end
+            pool pop
+            a array.items ptr.free
+            b array.items ptr.free
+            c array.items ptr.free
+            d array.items ptr.free
+        end
     end
 end
 
 func solution (string) () in
     parse match graph in
-        graph graph.corners graph graph.middles match cs ms in
-            graph cs ms solution.part1
+        graph graph.corners match cs in
+            graph cs solution.part1
             cs array.items ptr.free
-            ms array.items ptr.free
         end
     end
 end
