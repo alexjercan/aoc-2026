@@ -9,7 +9,8 @@ func parse.array<int> (string) (array) in -- array<int>
         rot' int.read unwrap -- rest, arr, num
         dup2 int.& array.append unwrap pop -- rest, arr'
         swp
-    pool pop2
+    pool
+    pop2
 end
 
 func parse.node (string) (node) in
@@ -24,35 +25,79 @@ end
 
 func graph.insert.pair (array, int, int) () in -- graph, key, val
     match graph key val in
-        0 while dup graph array.count < loop -- idx
+        false 0 while dup graph array.count < loop -- found, idx
             graph over array.get unwrap node.*
-            match idx n in
-                n node.key val = if
-                    n node.nodes key int.& array.append unwrap -- ()
+            match found idx n in
+                n node.key key = if
+                    true n node.nodes val int.& array.append unwrap -- ()
+                else
+                    found
                 fi
 
                 idx 1 +
             end
-        pool pop
+        pool
+        pop
+
+        not if
+            graph key
+            int.sizeof array.init.with_sz dup val int.& array.append unwrap -- vals
+            node.init node.& array.append unwrap -- ()
+        fi
     end
 end
 
 func graph.unordered (array) (array) in -- (array<node>) -> (array<node>)
-    dup array.copy unwrap dup array.count match graph res v in
+    dup array.count node.sizeof array.init.with_sz swp match graph res v in
         0 while dup v < loop -- idx
             graph over array.get unwrap node.* -- idx, node
             dup node.key swp node.nodes -- idx, key, vals
             0 swp while dup2 array.count < loop -- idx, key, jdx, vals
                 match key jdx vals in
+                    res vals jdx array.get unwrap int.* key graph.insert.pair -- ()
                     res key vals jdx array.get unwrap int.* graph.insert.pair -- ()
                     key jdx 1 + vals
                 end
-            pool pop3
+            pool
+            pop3
 
             1 +
-        pool pop
+        pool
+        pop
 
         res
+    end
+end
+
+func graph.corners (array) (array) in -- corners
+    match graph in
+        int.sizeof array.init.with_sz 0 while dup graph array.count < loop -- cs, idx
+            graph over array.get unwrap node.*
+            match idx n in
+                n node.nodes array.count 2 = if
+                    dup n node.key int.& array.append unwrap
+                fi
+
+                idx 1 +
+            end
+        pool
+        pop
+    end
+end
+
+func graph.middles (array) (array) in -- middles
+    match graph in
+        int.sizeof array.init.with_sz 0 while dup graph array.count < loop -- cs, idx
+            graph over array.get unwrap node.*
+            match idx n in
+                n node.nodes array.count 4 = if
+                    dup n node.key int.& array.append unwrap
+                fi
+
+                idx 1 +
+            end
+        pool
+        pop
     end
 end
 
@@ -60,10 +105,11 @@ func parse (string) (array) in -- (input) (array<node>)
     node.sizeof array.init.with_sz swp -- graph, input
 
     while "\n" string.split over string.len 0 > loop -- graph, line, rest
-        rot' parse.node  -- rest, graph, node
+        rot' parse.node -- rest, graph, node
         dup2 node.& array.append unwrap pop -- rest, graph'
         swp
-    pool pop2
+    pool
+    pop2
 
     graph.unordered
 end
@@ -79,7 +125,8 @@ func node.print (node) () in
                     nodes i array.get unwrap int.* int.show string.stdout
                     i 1 +
                 end
-            pool pop
+            pool
+            pop
         end
         "\n" string.stdout
     end
@@ -92,13 +139,103 @@ func graph.print (array) () in
                 graph i array.get unwrap node.* node.print
                 i 1 +
             end
-        pool pop
+        pool
+        pop
+    end
+end
+
+func array.contains_int (array, int) (bool) in
+    match arr value in
+        false 0 while dup arr array.count < loop -- found, idx
+            match idx in
+                arr idx array.get unwrap int.* value = or
+                idx 1 +
+            end
+        pool
+        pop
+    end
+end
+
+func graph.enqueue_neighbors (array, array, array, int) () in -- graph, queue, visited, key
+    match graph queue visited key in
+        0 while dup graph array.count < loop
+            graph over array.get unwrap node.* match i n in
+                n node.key key = if
+                    n node.nodes match neighbors in
+                        0 while dup neighbors array.count < loop
+                            neighbors over array.get unwrap int.* match next in
+                                visited next array.contains_int not if
+                                    visited next int.& array.append unwrap
+                                    queue next int.& array.append unwrap
+                                fi
+                            end
+                            1 +
+                        pool
+                        pop
+                    end
+                    graph array.count
+                else
+                    i 1 +
+                fi
+            end
+        pool
+        pop
+    end
+end
+
+func graph.bfs.yes (array, array, int) (bool) in -- graph, corners, start
+    int.sizeof array.init.with_sz -- queue
+    int.sizeof array.init.with_sz -- visited
+    match graph corners start queue visited in
+        queue start int.& array.append unwrap -- add start node to queue
+        visited start int.& array.append unwrap -- add start node to visited
+
+        0 0 while
+            dup2 match hits idx in
+                idx queue array.count < hits 0 = and
+            end
+        loop -- hits, idx
+            queue array.count 0 + match layer_end in
+                while dup layer_end < loop -- hits, idx
+                    match idx in
+                        queue idx array.get unwrap int.* match n in
+                            corners n array.contains_int if 1 + fi
+                            graph queue visited n graph.enqueue_neighbors
+                            idx 1 +
+                        end
+                    end
+                pool
+            end
+        pool
+
+        pop -- hits
+        corners array.count =
+        queue array.items ptr.free
+        visited array.items ptr.free
+    end
+end
+
+func solution.part1 (array, array, array) () in -- graph, cs, ms
+    match graph cs ms in
+        0 while dup ms array.count < loop
+            ms over array.get unwrap int.* match middle in
+                graph cs middle graph.bfs.yes if
+                    "Part1: " string.stdout middle int.show string.stdout "\n" string.stdout
+                fi
+            end
+            1 +
+        pool
+        pop
     end
 end
 
 func solution (string) () in
     parse match graph in
-        graph graph.print
+        graph graph.corners graph graph.middles match cs ms in
+            graph cs ms solution.part1
+            cs array.items ptr.free
+            ms array.items ptr.free
+        end
     end
 end
 
