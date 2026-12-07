@@ -1,0 +1,196 @@
+@import "stdlib"
+
+const L_POINT 0
+const L_DELTA 1
+const L_BETWEEN 2
+
+data point (int x, int y)
+data delta (point p, string name)
+data between (string a, string b)
+
+data location (int kind, string name, ptr value) -- value can be point, delta or between, kind is L_*
+
+func location.find (array, string) (location, bool) in -- (array<location>, loc) (loc, ok)
+    match arr name in
+        0 false while dup2 not swp arr array.count < and loop -- idx, found
+            pop match idx in
+                arr idx array.get unwrap location.* -- loc
+                location.name name string.=
+                idx 1 +
+                swp
+            end
+        pool
+
+        if
+            1 - arr swp array.get unwrap location.* true
+        else
+            pop 0 "" ptr.null location.init false
+        fi
+    end
+end
+
+func point.+ (point, point) (point) in
+    match p1 p2 in
+        p1 point.x p2 point.x +
+        p1 point.y p2 point.y +
+        point.init
+    end
+end
+
+func point.mid (point, point) (point) in
+    match p1 p2 in
+        p1 point.x p2 point.x + 2 /
+        p1 point.y p2 point.y + 2 /
+        point.init
+    end
+end
+
+func point.print (point) () in
+    match p in
+        p point.x int.show string.stdout
+        "," string.stdout
+        p point.y int.show string.stdout
+    end
+end
+
+func delta.print_int (int) () in
+    dup 0 >= if "+" string.stdout fi
+    int.show string.stdout
+end
+
+func delta.print (delta) () in
+    match d in
+        d delta.p match p in
+            p point.x delta.print_int
+            "," string.stdout
+            p point.y delta.print_int
+        end
+        " from " string.stdout
+        d delta.name string.stdout
+    end
+end
+
+func between.print (between) () in
+    match b in
+        b between.a string.stdout
+        " and " string.stdout
+        b between.b string.stdout
+    end
+end
+
+func location.print (location) () in
+    match loc in
+        loc location.name string.stdout
+        " is " string.stdout
+        loc location.kind L_POINT = if
+            "at " string.stdout
+            loc location.value point.* point.print
+        else loc location.kind L_BETWEEN = if
+            "between " string.stdout
+            loc location.value between.* between.print
+        else
+            loc location.value delta.* delta.print
+        fi fi
+    end
+end
+
+func print_locations (array) () in
+    match locations in
+        0 while dup locations array.count < loop
+            locations over array.get unwrap location.* location.print
+            "\n" string.stdout
+            1 +
+        pool
+        pop
+    end
+end
+
+func point.parse (string) (point) in -- ("x,y") -> point
+    "," string.split int.read unwrap swp int.read unwrap swp point.init
+end
+
+func between.parse (string) (between) in -- ("A and B") -> between
+    " and " string.split between.init
+end
+
+func delta.parse_int_helper (string) (int) in -- "+x" -> int
+    1 string.split_at -- "+", "x"
+    int.read unwrap swp -- x, "+"
+    "+" string.= if 0 swp + else 0 swp - fi
+end
+
+func delta.parse (string) (delta) in -- ("+x,+y from A") -> delta
+    " from " string.split -- "+x,+y", "A"
+    swp "," string.split -- "A", "+x", "+y"
+    delta.parse_int_helper swp delta.parse_int_helper swp -- "A", x, y
+    point.init swp delta.init
+end
+
+func location.parse (string) (location) in -- (line) -> (loc)
+    match line in
+        line " " string.split -- a, rest
+        " " string.split swp "is" string.= unwrap -- a, rest
+        " " string.split match a pre rest in
+            pre "at" string.= if
+                L_POINT a rest point.parse point.& location.init
+            else pre "between" string.= if
+                L_BETWEEN a rest between.parse between.& location.init
+            else
+                L_DELTA a pre " " string.concat rest string.concat delta.parse delta.& location.init
+            fi fi
+        end
+    end
+end
+
+func parse (string) (array) in -- (input) -> (array<location>)
+    location.sizeof array.init.with_sz swp -- arr, input
+
+    while "\n" string.split over string.len 0 > loop -- arr, line, rest
+        rot' location.parse -- rest, arr, loc
+        dup2 location.& array.append unwrap pop -- rest, arr'
+        swp
+    pool
+    pop2
+end
+
+func solution.part1.rec (array, location) (point) in
+    match arr loc in
+        loc location.kind dup L_POINT = if
+            loc location.value point.*
+        else dup L_DELTA = if
+            arr loc location.value delta.* delta.name location.find unwrap -- location for name
+            arr swp solution.part1.rec -- point
+            loc location.value delta.* delta.p point.+ -- point'
+        else dup L_BETWEEN = if
+            loc location.value between.* -- between
+            dup between.a swp between.b -- a, b
+            arr swp location.find unwrap -- a, loc for b
+            swp arr swp location.find unwrap -- loc for b, loc for a
+            arr swp solution.part1.rec -- loc for b, point for a
+            swp arr swp solution.part1.rec -- point for a, point for b
+            point.mid
+        else
+            panic 0 0 point.init
+        fi fi fi swp pop
+    end
+end
+
+func solution.part1 (array) () in
+    match arr in
+        arr "SHOVEL" location.find unwrap
+        arr swp solution.part1.rec
+        "Part1: " string.stdout point.print "\n" string.stdout
+    end
+end
+
+func solution (string) () in
+    parse
+    dup solution.part1
+    pop
+end
+
+func main () (int) in
+    string.stdin string.trim_right -- string
+    solution -- ()
+    0
+end
