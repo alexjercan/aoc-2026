@@ -86,6 +86,7 @@
                 self'.packages."${aocPrefix}04"
                 self'.packages."${aocPrefix}05"
                 self'.packages."${aocPrefix}06"
+                self'.packages."${aocPrefix}07"
               ];
               text =
                 /*
@@ -136,6 +137,9 @@
 
                   echo -e "$IYellow""--- Day 6: Obscured Airfield ---""$Color_Off"
                   ${aocPrefix}06 < ./input/day06.input
+
+                  echo -e "$IRed""--- Day 7: Lava Flows ---""$Color_Off"
+                  ${aocPrefix}07 < ./input/day07.input
                 '';
             };
             aoc2026-fmt = pkgs.writeShellApplication {
