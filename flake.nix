@@ -181,6 +181,7 @@
           STACK_HOME = "${inputs.stack-lang-c.packages.${system}.slc}";
           packages = [
             inputs.stack-lang-c.packages.${system}.slc
+            inputs.stack-lang-c.packages.${system}.stackls
           ];
           buildInputs = [pkgs.z3];
         };
