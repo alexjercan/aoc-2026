@@ -1,0 +1,203 @@
+@import "stdlib"
+
+extern z3.mk_config () (ptr) "Z3_mk_config"
+extern z3.del_config (ptr) () "Z3_del_config"
+extern z3.mk_context (ptr) (ptr) "Z3_mk_context"
+extern z3.del_context (ptr) () "Z3_del_context"
+extern z3.mk_solver (ptr) (ptr) "Z3_mk_solver"
+extern z3.solver_inc_ref (ptr, ptr) () "Z3_solver_inc_ref"
+extern z3.solver_dec_ref (ptr, ptr) () "Z3_solver_dec_ref"
+extern z3.solver_assert (ptr, ptr, ptr) () "Z3_solver_assert"
+extern z3.solver_check (ptr, ptr) (int) "Z3_solver_check"
+extern z3.solver_get_model (ptr, ptr) (ptr) "Z3_solver_get_model"
+extern z3.model_inc_ref (ptr, ptr) () "Z3_model_inc_ref"
+extern z3.model_dec_ref (ptr, ptr) () "Z3_model_dec_ref"
+extern z3.model_eval (ptr, ptr, ptr, int, ptr) (int) "Z3_model_eval"
+extern z3.mk_real_sort (ptr) (ptr) "Z3_mk_real_sort"
+extern z3.mk_string_symbol (ptr, ptr) (ptr) "Z3_mk_string_symbol"
+extern z3.mk_const (ptr, ptr, ptr) (ptr) "Z3_mk_const"
+extern z3.mk_int64 (ptr, int, ptr) (ptr) "Z3_mk_int64"
+extern z3.mk_add (ptr, int, ptr) (ptr) "Z3_mk_add"
+extern z3.mk_eq (ptr, ptr, ptr) (ptr) "Z3_mk_eq"
+extern z3.mk_and (ptr, int, ptr) (ptr) "Z3_mk_and"
+extern z3.mk_not (ptr, ptr) (ptr) "Z3_mk_not"
+extern z3.get_numeral_string (ptr, ptr) (ptr) "Z3_get_numeral_string"
+
+const Z3_SAT 1
+-- The C result is a 32-bit enum. Mask off the upper bits before comparing -1.
+const Z3_STATUS_MASK 4294967295
+const Z3_UNSAT 4294967295
+
+data point (int x, int y)
+-- Both fields are pointers. The pair also serves as a two-element Z3_ast array.
+data ast_point (ptr x, ptr y)
+data session (ptr ctx, ptr solver, ptr real)
+
+func signed.read (string) (int) in
+    dup 1 string.split_at match text sign digits in
+        sign "-" string.= if
+            0 digits int.read unwrap -
+        else sign "+" string.= if
+            digits int.read unwrap
+        else
+            text int.read unwrap
+        fi fi
+    end
+end
+
+func point.parse (string) (point) in
+    "," string.split match x y in
+        x signed.read y signed.read point.init
+    end
+end
+
+func session.symbol (session, string, string) (ptr) in
+    match s name axis in
+        name axis string.concat match text in
+            text cstr.from unwrap match c_name in
+                s session.ctx c_name z3.mk_string_symbol
+                c_name ptr.free
+            end
+            text string.str ptr.free
+            s session.ctx swp s session.real z3.mk_const
+        end
+    end
+end
+
+func session.variable (session, string) (ast_point) in
+    match s name in
+        s name "_x" session.symbol
+        s name "_y" session.symbol
+        ast_point.init
+    end
+end
+
+func session.literal (session, point) (ast_point) in
+    match s p in
+        s session.ctx p point.x s session.real z3.mk_int64
+        s session.ctx p point.y s session.real z3.mk_int64
+        ast_point.init
+    end
+end
+
+func z3.add (ptr, ptr, ptr) (ptr) in -- context, left, right
+    ast_point.init ast_point.& 2 swp z3.mk_add
+end
+
+func ast_point.+ (session, ast_point, ast_point) (ast_point) in
+    match s a b in
+        s session.ctx a ast_point.x b ast_point.x z3.add
+        s session.ctx a ast_point.y b ast_point.y z3.add
+        ast_point.init
+    end
+end
+
+func ast_point.equal (session, ast_point, ast_point) (ptr) in
+    match s a b in
+        s session.ctx a ast_point.x b ast_point.x z3.mk_eq
+        s session.ctx a ast_point.y b ast_point.y z3.mk_eq
+        ast_point.init ast_point.& match args in
+            s session.ctx 2 args z3.mk_and
+        end
+    end
+end
+
+func session.assert_rule (session, string) () in
+    match s line in
+        line " is " string.split " " string.split match name kind rest in
+            s name session.variable match lhs in
+                kind "at" string.= if
+                    s lhs s rest point.parse session.literal ast_point.equal
+                else kind "between" string.= if
+                    rest " and " string.split match a b in
+                        s s lhs lhs ast_point.+
+                        s s a session.variable s b session.variable ast_point.+
+                        ast_point.equal
+                    end
+                else
+                    rest "from " string.split swp string.trim_right "" string.= unwrap match base in
+                        s lhs s s base session.variable s kind point.parse session.literal ast_point.+
+                        ast_point.equal
+                    end
+                fi fi
+                match constraint in
+                    s session.ctx s session.solver constraint z3.solver_assert
+                end
+            end
+        end
+    end
+end
+
+func z3.eval (ptr, ptr, ptr) (ptr) in -- context, model, expression
+    match ctx model expr in
+        ptr.sizeof ptr.alloc match out in
+            -- The C result is bool; the low byte contains its value.
+            ctx model expr 1 out z3.model_eval 255 & 0 = not unwrap
+            out ptr.* 0 ptr.+ -- Copy the AST pointer before freeing the output slot.
+            out ptr.free
+        end
+    end
+end
+
+func session.check (session) (int) in
+    match s in s session.ctx s session.solver z3.solver_check Z3_STATUS_MASK & end
+end
+
+func session.solve (session) (int) in
+    match s in
+        s session.check match status in
+            status Z3_SAT = if
+                s session.ctx s session.solver z3.solver_get_model match model in
+                    s session.ctx model z3.model_inc_ref
+                    s "X" session.variable match target in
+                        s session.ctx model target ast_point.x z3.eval
+                        s session.ctx model target ast_point.y z3.eval
+                        ast_point.init match value in
+                            -- Rule out this pair, not each coordinate separately.
+                            s session.ctx s session.solver
+                            s session.ctx s target value ast_point.equal z3.mk_not z3.solver_assert
+                            s session.check match alternate in
+                                alternate Z3_UNSAT = if
+                                    "Part2: " string.stdout
+                                    s session.ctx value ast_point.x z3.get_numeral_string string.init.cstr string.stdout
+                                    "," string.stdout
+                                    s session.ctx value ast_point.y z3.get_numeral_string string.init.cstr string.stdout
+                                    "\n" string.stdout
+                                    0
+                                else alternate Z3_SAT = if
+                                    "X is not uniquely determined.\n" string.stdout 1
+                                else
+                                    "Z3 could not check uniqueness.\n" string.stdout 1
+                                fi fi
+                            end
+                        end
+                    end
+                    s session.ctx model z3.model_dec_ref
+                end
+            else status Z3_UNSAT = if
+                "The rules are inconsistent.\n" string.stdout 1
+            else
+                "Z3 could not solve the rules.\n" string.stdout 1
+            fi fi
+        end
+    end
+end
+
+func main () (int) in
+    z3.mk_config match config in
+        config z3.mk_context
+        config z3.del_config
+    end
+    match ctx in
+        ctx ctx z3.mk_solver ctx z3.mk_real_sort session.init match s in
+            ctx s session.solver z3.solver_inc_ref
+            string.stdin string.trim_right while "\n" string.split over string.len 0 > loop
+                swp s swp session.assert_rule
+            pool
+            pop2
+            s session.solve
+            ctx s session.solver z3.solver_dec_ref
+        end
+        ctx z3.del_context
+    end
+end

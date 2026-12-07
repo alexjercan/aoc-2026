@@ -142,6 +142,26 @@
                   ${aocPrefix}07 < ./input/day07.input
                 '';
             };
+            day07-z3 = pkgs.stdenv.mkDerivation {
+              pname = "day07-z3";
+              version = "0.1.0";
+              src = ./playground;
+              nativeBuildInputs = [inputs.stack-lang-c.packages.${system}.slc];
+              buildInputs = [pkgs.z3];
+              STACK_HOME = "${inputs.stack-lang-c.packages.${system}.slc}";
+
+              buildPhase = ''
+                # Link with the same C toolchain as Z3, not slc's bundled cc.
+                slc -c day07-z3.stack -o day07-z3.o
+                "$CC" -nostartfiles -no-pie day07-z3.o -L${lib.getLib pkgs.z3}/lib -lz3 -o day07-z3
+              '';
+
+              installPhase = ''
+                install -Dm755 day07-z3 "$out/bin/day07-z3"
+              '';
+
+              meta.mainProgram = "day07-z3";
+            };
             aoc2026-fmt = pkgs.writeShellApplication {
               name = "aoc2026-fmt";
               runtimeInputs = [inputs.stack-lang-c.packages.${system}.slc];
@@ -162,6 +182,7 @@
           packages = [
             inputs.stack-lang-c.packages.${system}.slc
           ];
+          buildInputs = [pkgs.z3];
         };
       };
       flake = {
