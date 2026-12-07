@@ -5,10 +5,12 @@ const L_DELTA 1
 const L_BETWEEN 2
 
 data point (int x, int y)
+data equation (array coefficients, point rhs)
 data delta (point p, string name)
 data between (string a, string b)
 
 data location (int kind, string name, ptr value) -- value can be point, delta or between, kind is L_*
+data locationP (string name, point value) -- collapsed locations
 
 func location.find (array, string) (location, bool) in -- (array<location>, loc) (loc, ok)
     match arr name in
@@ -37,6 +39,14 @@ func point.+ (point, point) (point) in
     end
 end
 
+func point.- (point, point) (point) in
+    match p1 p2 in
+        p1 point.x p2 point.x -
+        p1 point.y p2 point.y -
+        point.init
+    end
+end
+
 func point.mid (point, point) (point) in
     match p1 p2 in
         p1 point.x p2 point.x + 2 /
@@ -50,6 +60,25 @@ func point.print (point) () in
         p point.x int.show string.stdout
         "," string.stdout
         p point.y int.show string.stdout
+    end
+end
+
+func locationP.print (locationP) () in
+    match loc in
+        loc locationP.name string.stdout
+        " is at " string.stdout
+        loc locationP.value point.print
+    end
+end
+
+func print_locationPs (array) () in -- array<locationP>
+    match locations in
+        0 while dup locations array.count < loop
+            locations over array.get unwrap locationP.* locationP.print
+            "\n" string.stdout
+            1 +
+        pool
+        pop
     end
 end
 
@@ -171,7 +200,8 @@ func solution.part1.rec (array, location) (point) in
             point.mid
         else
             panic 0 0 point.init
-        fi fi fi swp pop
+        fi fi fi
+        swp pop
     end
 end
 
@@ -183,10 +213,426 @@ func solution.part1 (array) () in
     end
 end
 
+func solution.part2.init (array) (array) in
+    match arr in
+        locationP.sizeof array.init.with_sz 0 while dup arr array.count < loop -- res, idx
+            arr over array.get unwrap location.* match idx loc in -- res
+                loc location.kind L_POINT = if
+                    loc location.name loc location.value point.* locationP.init
+                    locationP.& dup2 array.append unwrap pop -- res
+                fi
+
+                idx 1 +
+            end
+        pool
+
+        pop
+    end
+end
+
+func locationP.find (array, string) (locationP, bool) in -- (array<locationP>, name) -> (loc, ok)
+    match arr name in
+        0 false while dup2 not swp arr array.count < and loop -- idx, found
+            pop match idx in
+                arr idx array.get unwrap locationP.* locationP.name name string.=
+                idx 1 +
+                swp
+            end
+        pool
+
+        if
+            1 - arr swp array.get unwrap locationP.* true
+        else
+            pop "" 0 0 point.init locationP.init false
+        fi
+    end
+end
+
+func locationP.unresolved () (locationP, bool) in
+    "" 0 0 point.init locationP.init false
+end
+
+func solution.part2.resolve_delta (array, string, delta) (locationP, bool) in
+    match arr name d in
+        d delta.name match base in
+            arr name locationP.find arr base locationP.find
+            match dest has_dest origin has_origin in
+                has_origin has_dest not and if
+                    name origin locationP.value d delta.p point.+ locationP.init true
+                else has_dest has_origin not and if
+                    base dest locationP.value d delta.p point.- locationP.init true
+                else
+                    locationP.unresolved
+                fi fi
+            end
+        end
+    end
+end
+
+func solution.part2.resolve_between (array, string, between) (locationP, bool) in
+    match arr name b in
+        b between.a b between.b match left right in
+            arr name locationP.find arr left locationP.find arr right locationP.find
+            match mid has_mid a has_a c has_c in
+                has_a has_c and has_mid not and if
+                    name a locationP.value c locationP.value point.mid locationP.init true
+                else has_mid has_a and has_c not and if
+                    right mid locationP.value dup point.+ a locationP.value point.- locationP.init true
+                else has_mid has_c and has_a not and if
+                    left mid locationP.value dup point.+ c locationP.value point.- locationP.init true
+                else
+                    locationP.unresolved
+                fi fi fi
+            end
+        end
+    end
+end
+
+func solution.part2.resolve_location (array, location) (locationP, bool) in -- (locationPs, location) -> (res, yes)
+    match arr loc in
+        loc location.kind L_DELTA = if
+            arr loc location.name loc location.value delta.* solution.part2.resolve_delta
+        else loc location.kind L_BETWEEN = if
+            arr loc location.name loc location.value between.* solution.part2.resolve_between
+        else
+            locationP.unresolved
+        fi fi
+    end
+end
+
+func solution.part2.resolve_locations (array, array) () in -- (arr, ps)
+    match arr ps in
+        0 while dup arr array.count < loop
+            match i in
+                ps arr i array.get unwrap location.* solution.part2.resolve_location if
+                    ps swp locationP.& array.append unwrap
+                else
+                    pop
+                fi
+                i 1 +
+            end
+        pool
+        pop
+    end
+end
+
+func solution.part2.resolve_locations.until_stall (array, array) () in -- arr, ps
+    match arr ps in
+        true while loop
+            ps array.count 0 + match before in
+                arr ps solution.part2.resolve_locations
+                ps array.count before >
+            end
+        pool
+    end
+end
+
+func location.names (location) (string, string, string) in -- left-hand name, up to two references
+    match loc in
+        loc location.name
+        loc location.kind L_DELTA = if
+            loc location.value delta.* delta.name ""
+        else loc location.kind L_BETWEEN = if
+            loc location.value between.* dup between.a swp between.b
+        else
+            "" ""
+        fi fi
+    end
+end
+
+func location.column (array, string) (int, bool) in -- names, name -> index, found
+    match names name in
+        0 while
+            dup names array.count < if
+                names over array.get unwrap string.* name string.= not
+            else
+                false
+            fi
+        loop
+            1 +
+        pool
+        dup names array.count <
+    end
+end
+
+func solution.part2.enqueue_name (array, string) () in
+    match names name in
+        name string.len 0 > if
+            names name location.column not if
+                names name string.& array.append unwrap
+            fi
+            pop
+        fi
+    end
+end
+
+func solution.part2.collect_rules (array, string) (array) in -- rules, start name -> rule indices
+    match rules start in
+        string.sizeof array.init.with_sz
+        int.sizeof array.init.with_sz int.sizeof array.init.with_sz
+        match names indices seen in
+            names start solution.part2.enqueue_name
+            0 while dup rules array.count < loop
+                seen 0 int.& array.append unwrap
+                1 +
+            pool pop
+
+            0 while dup names array.count < loop
+                names over array.get unwrap string.* match name in
+                    0 while dup rules array.count < loop
+                        match i in
+                            seen i array.get unwrap int.* 0 = if
+                                rules i array.get unwrap location.* location.names match lhs a b in
+                                    name lhs string.= name a string.= or name b string.= or if
+                                        seen i 1 int.& array.set unwrap
+                                        indices i int.& array.append unwrap
+                                        names lhs solution.part2.enqueue_name
+                                        names a solution.part2.enqueue_name
+                                        names b solution.part2.enqueue_name
+                                    fi
+                                end
+                            fi
+                            i 1 +
+                        end
+                    pool pop
+                end
+                1 +
+            pool pop
+
+            seen array.items ptr.free
+            names array.items ptr.free
+            indices
+        end
+    end
+end
+
+func solution.part2.add_column (array, array, string) () in -- names, known points, name
+    match names ps name in
+        name string.len 0 > if
+            ps name locationP.find not if
+                names name solution.part2.enqueue_name
+            fi
+            pop
+        fi
+    end
+end
+
+func equation.term (point, array, array, array, string, int) (point) in -- rhs, coefficients, names, known points, name, factor
+    match rhs coefficients names ps name factor in
+        ps name locationP.find if
+            locationP.value match p in
+                rhs point.x p point.x factor * -
+                rhs point.y p point.y factor * -
+                point.init
+            end
+        else
+            pop
+            names name location.column unwrap match i in
+                coefficients i coefficients i array.get unwrap int.* factor + int.& array.set unwrap
+            end
+            rhs
+        fi
+    end
+end
+
+func equation.from_rule (array, array, location) (equation) in -- names, known points, rule
+    match names ps loc in
+        int.sizeof array.init.with_sz match coefficients in
+            0 while dup names array.count < loop
+                coefficients 0 int.& array.append unwrap
+                1 +
+            pool pop
+
+            coefficients
+            loc location.names match lhs a b in
+                loc location.kind L_POINT = if
+                    loc location.value point.* coefficients names ps lhs 1 equation.term
+                else loc location.kind L_DELTA = if
+                    loc location.value delta.* delta.p coefficients names ps lhs 1 equation.term
+                    coefficients names ps a -1 equation.term
+                else
+                    0 0 point.init coefficients names ps lhs 2 equation.term
+                    coefficients names ps a -1 equation.term
+                    coefficients names ps b -1 equation.term
+                fi fi
+            end
+            equation.init
+        end
+    end
+end
+
+func solution.part2.build_equations (array, array, array) (array, array) in -- rules, indices, known points -> names, rows
+    match rules indices ps in
+        string.sizeof array.init.with_sz equation.sizeof array.init.with_sz match names rows in
+            0 while dup indices array.count < loop
+                indices over array.get unwrap int.* rules swp array.get unwrap location.* location.names
+                match lhs a b in
+                    names ps lhs solution.part2.add_column
+                    names ps a solution.part2.add_column
+                    names ps b solution.part2.add_column
+                end
+                1 +
+            pool pop
+
+            0 while dup indices array.count < loop
+                indices over array.get unwrap int.* rules swp array.get unwrap location.* match loc in
+                    rows names ps loc equation.from_rule equation.& array.append unwrap
+                end
+                1 +
+            pool pop
+            names rows
+        end
+    end
+end
+
+func equation.gcd (int, int) (int) in
+    abs swp abs swp while dup 0 > loop
+        match a b in b a b % end
+    pool pop
+end
+
+func equation.reduce (equation, equation, int) (equation) in -- pivot, row, column
+    match pivot row column in
+        pivot equation.coefficients row equation.coefficients match p r in
+            p column array.get unwrap int.* r column array.get unwrap int.* match a b in
+                a b equation.gcd match divisor in
+                    a divisor / b divisor / match scale cancel in
+                        row equation.rhs pivot equation.rhs match rhs pivot_rhs in
+                            rhs point.x scale * pivot_rhs point.x cancel * -
+                            rhs point.y scale * pivot_rhs point.y cancel * -
+                            match x y in
+                                x y equation.gcd 0 while dup r array.count < loop -- gcd, idx
+                                    match gcd i in
+                                        r i array.get unwrap int.* scale *
+                                        p i array.get unwrap int.* cancel * - match value in
+                                            r i value int.& array.set unwrap
+                                            gcd value equation.gcd i 1 +
+                                        end
+                                    end
+                                pool pop
+                                dup 0 = if pop 1 fi match gcd in
+                                    0 while dup r array.count < loop
+                                        match i in
+                                            r i r i array.get unwrap int.* gcd / int.& array.set unwrap
+                                            i 1 +
+                                        end
+                                    pool pop
+                                    r x gcd / y gcd / point.init equation.init
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+func equation.pivot (array, int, int) (int) in -- rows, first unused row, column -> next unused row
+    match rows first column in
+        first while
+            dup rows array.count < if
+                rows over array.get unwrap equation.* equation.coefficients column array.get unwrap int.* 0 =
+            else
+                false
+            fi
+        loop
+            1 +
+        pool
+        dup rows array.count < if
+            rows first rot array.swap
+            rows first array.get unwrap equation.* match pivot in
+                first 1 + while dup rows array.count < loop
+                    match i in
+                        rows i array.get unwrap equation.* match row in
+                            row equation.coefficients column array.get unwrap int.* 0 = not if
+                                rows i pivot row column equation.reduce equation.& array.set unwrap
+                            fi
+                        end
+                        i 1 +
+                    end
+                pool pop
+            end
+            first 1 +
+        else
+            pop first
+        fi
+    end
+end
+
+func solution.part2.solve (array, array, string) (point, bool) in -- names, rows, target
+    match names rows target in
+        names target location.column if
+            match target_column in
+                -- Leave the target column until last. Any remaining row can then only constrain the target.
+                0 0 while dup names array.count < loop -- first unused row, column
+                    match first column in
+                        column target_column = if first else rows first column equation.pivot fi
+                        column 1 +
+                    end
+                pool pop
+                match first in
+                    rows first target_column equation.pivot first > if
+                        rows first array.get unwrap equation.* match row in
+                            row equation.coefficients target_column array.get unwrap int.* match factor in
+                                row equation.rhs match rhs in
+                                    rhs point.x factor / rhs point.y factor / point.init
+                                    rhs point.x factor % 0 = rhs point.y factor % 0 = and
+                                end
+                            end
+                        end
+                    else
+                        0 0 point.init false
+                    fi
+                end
+            end
+        else
+            pop 0 0 point.init false
+        fi
+    end
+end
+
+func solution.part2 (array) () in
+    -- CLANKER generated -> the idea is to figure out all the rules that are
+    -- connected to "X" and then use Gaussian elimination on them to get the value
+    -- for "X"; by hand I figured out that there are some equations like `JH`
+    -- `JH is between DTCGGQ and X` and `JH is between TJ and DTCGGQ` and from
+    -- here you get `TJ = X` so then I had to look for `TJ`
+    -- `CGTH is between TJ and MPTSRH` and `CGTH is between MPTSRH and JDCSKK`
+    -- and here you get that `TJ = JDCSKK` and this is also `= X` and so on,
+    -- you would have to do this thing until you get something that looks like `X
+    -- = 1,1` so like a real coord
+    dup solution.part2.init match arr ps in
+        arr ps solution.part2.resolve_locations.until_stall
+
+        arr "X" solution.part2.collect_rules match rules in
+            arr rules ps solution.part2.build_equations match names rows in
+                ps "X" locationP.find if
+                    locationP.value true
+                else
+                    pop names rows "X" solution.part2.solve
+                fi if
+                    "Part2: " string.stdout point.print "\n" string.stdout
+                else
+                    pop
+                fi
+                0 while dup rows array.count < loop
+                    rows over array.get unwrap equation.* equation.coefficients array.items ptr.free
+                    1 +
+                pool pop
+                rows array.items ptr.free
+                names array.items ptr.free
+            end
+            rules array.items ptr.free
+        end
+        ps array.items ptr.free
+    end
+end
+
 func solution (string) () in
     parse
     dup solution.part1
-    pop
+    solution.part2
 end
 
 func main () (int) in
