@@ -47,7 +47,7 @@
 
             buildPhase = ''
               mkdir -p dist
-              slc src/day${dayString}.stack -o dist/day${dayString}
+              slc src/day${dayString}.stack ${lib.optionalString (dayString == "08") "-lm"} -o dist/day${dayString}
             '';
 
             installPhase = ''
