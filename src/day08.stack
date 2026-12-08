@@ -1,8 +1,5 @@
 @import "stdlib"
 
-extern math.sqrt (float) (float) "sqrt"
-extern math.floor (float) (float) "floor"
-
 data day08_input (string seed, int start, int length)
 
 func day08_input.parse (string) (day08_input) in
@@ -36,23 +33,33 @@ func solution.Tk (int) (int) in
     end
 end
 
+-- find the largest k with T(k) <= i - seed.len
+func solution.step (int) (int) in -- q -> k
+    match q in
+        -- T(2^32) exceeds the largest signed 64-bit index. Never evaluate it.
+        0 4294967296 while dup2 swp - 1 > loop -- lo, hi
+            match lo hi in
+                lo hi + 2 / match mid in
+                    mid solution.Tk q <= if mid hi else lo mid fi
+                end
+            end
+        pool
+        pop
+    end
+end
+
 func solution.index (int, int) (int) in -- (i, n) -> (i')
+    -- Here I replaced it with the CLANKER solution just so we don't have to
+    -- depend on `-lm` to use `sqrt` the clanker wanted to use binary search to
+    -- find the `k` value from `q`
+    -- See `playground/day08-libm.stack` for the original solution with `sqrt`
     while dup2 >= loop -- i, n
         match i n in
-            -- q = i - n
             i n - match q in
-                -- k = floor((sqrt(1 + 8*q) - 1) / 2)
-                8 q * 1 + int.to_float math.sqrt 1 int.to_float float.- 2 int.to_float float./ math.floor float.to_int match k in
-                    -- check that T(k) <= q < T(k+1), adjusting k if needed
-                    -- TODO: maybe
-
-                    -- L = n + T(k)                 # length before step k
-                    n k solution.Tk + match l in
-                        -- i = 2*k - (i - L)            # source index of this copied character
-                        2 k * i l - - -- i'
-
-                        n -- i', n
-                    end
+                q solution.step match k in
+                    -- The offset in step k's block is q - T(k).
+                    2 k * q k solution.Tk - -
+                    n
                 end
             end
         end

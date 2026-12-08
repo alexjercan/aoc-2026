@@ -1,0 +1,87 @@
+@import "stdlib"
+
+extern math.sqrt (float) (float) "sqrt"
+extern math.floor (float) (float) "floor"
+
+data day08_input (string seed, int start, int length)
+
+func day08_input.parse (string) (day08_input) in
+    -- Seed: abcde
+    -- Password start: 60
+    -- Password length: 8
+    ": " string.split -- "Seed:", "abcde..."
+    swp "Seed" string.= unwrap -- "abcde\n..."
+    "\n" string.split -- "abcde", "Pass...: 60..."
+    ": " string.split -- "abcde", "Pass...", "60\n..."
+    swp "Password start" string.= unwrap -- "abcde", "60\n..."
+    "\n" string.split -- "abcde", "60", "Pass...: 8"
+    swp int.read unwrap swp -- "abcde", 60, "...: 8"
+    ": " string.split -- "abcde", 60, "...", "8"
+    swp "Password length" string.= unwrap -- "abcde", 60, "8"
+    int.read unwrap day08_input.init
+end
+
+func day08_input.print (day08_input) () in
+    match input in
+        "Seed: " string.stdout input day08_input.seed string.stdout "\n" string.stdout
+        "Password start: " string.stdout input day08_input.start int.show string.stdout "\n" string.stdout
+        "Password length: " string.stdout input day08_input.length int.show string.stdout "\n" string.stdout
+    end
+end
+
+func solution.Tk (int) (int) in
+    match k in
+        -- k*(k+1)/2
+        k 1 + k * 2 /
+    end
+end
+
+func solution.index (int, int) (int) in -- (i, n) -> (i')
+    while dup2 >= loop -- i, n
+        match i n in
+            -- q = i - n
+            i n - match q in
+                -- k = floor((sqrt(1 + 8*q) - 1) / 2)
+                8 q * 1 + int.to_float math.sqrt 1 int.to_float float.- 2 int.to_float float./ math.floor float.to_int match k in
+                    -- check that T(k) <= q < T(k+1), adjusting k if needed
+                    -- TODO: maybe
+
+                    -- L = n + T(k)                 # length before step k
+                    n k solution.Tk + match l in
+                        -- i = 2*k - (i - L)            # source index of this copied character
+                        2 k * i l - - -- i'
+
+                        n -- i', n
+                    end
+                end
+            end
+        end
+    pool pop
+end
+
+func solution.part (day08_input, int) (string) in -- (input, offset) -> (pass)
+    match inp num in
+        "" 0 while dup inp day08_input.length < loop -- "", offset
+            match offset in
+                inp day08_input.start offset + 1 - num + -- i
+                inp day08_input.seed string.len -- i, n
+                solution.index -- i'
+
+                inp day08_input.seed swp string.!! byte.chr string.concat
+                offset 1 +
+            end
+        pool pop
+    end
+end
+
+func solution (string) () in
+    day08_input.parse
+    dup 0 solution.part "Part1: " string.stdout string.stdout "\n" string.stdout
+    100000000000000 solution.part "Part2: " string.stdout string.stdout "\n" string.stdout
+end
+
+func main () (int) in
+    string.stdin string.trim_right -- string
+    solution -- ()
+    0
+end
