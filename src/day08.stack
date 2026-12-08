@@ -1,0 +1,73 @@
+@import "stdlib"
+
+data day08_input (string seed, int start, int length)
+
+func day08_input.parse (string) (day08_input) in
+    -- Seed: abcde
+    -- Password start: 60
+    -- Password length: 8
+    ": " string.split -- "Seed:", "abcde..."
+    swp "Seed" string.= unwrap -- "abcde\n..."
+    "\n" string.split -- "abcde", "Pass...: 60..."
+    ": " string.split -- "abcde", "Pass...", "60\n..."
+    swp "Password start" string.= unwrap -- "abcde", "60\n..."
+    "\n" string.split -- "abcde", "60", "Pass...: 8"
+    swp int.read unwrap swp -- "abcde", 60, "...: 8"
+    ": " string.split -- "abcde", 60, "...", "8"
+    swp "Password length" string.= unwrap -- "abcde", 60, "8"
+    int.read unwrap day08_input.init
+end
+
+func day08_input.print (day08_input) () in
+    match input in
+        "Seed: " string.stdout input day08_input.seed string.stdout "\n" string.stdout
+        "Password start: " string.stdout input day08_input.start int.show string.stdout "\n" string.stdout
+        "Password length: " string.stdout input day08_input.length int.show string.stdout "\n" string.stdout
+    end
+end
+
+func string.reverse (string) (string) in
+    dup string.len dup string.memory-needed ptr.alloc match s n dst in
+        0 while dup n < loop
+            match i in
+                dst i ptr.+
+                s string.str n 1 - i - ptr.+
+                1 ptr.@ pop
+                i 1 +
+            end
+        pool
+        pop
+
+        n dst string.init
+    end
+end
+
+func solution.part1.step (int, string) (string) in -- (step, seed) -> (seed')
+    match step seed in
+        seed step step 1 + string.substr -- suffix
+        string.reverse seed swp string.concat -- seed'
+    end
+end
+
+func solution.part1 (day08_input) () in
+    match inp in
+        0 inp day08_input.seed while dup string.len inp day08_input.start inp day08_input.length + < loop -- step, seed
+            dup2 solution.part1.step swp pop
+            swp 1 + swp
+        pool
+        swp pop -- seed'
+
+        inp day08_input.start 1 - inp day08_input.length string.substr -- pass
+        string.stdout "\n" string.stdout
+    end
+end
+
+func solution (string) () in
+    day08_input.parse solution.part1
+end
+
+func main () (int) in
+    string.stdin string.trim_right -- string
+    solution -- ()
+    0
+end

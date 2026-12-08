@@ -87,6 +87,7 @@
                 self'.packages."${aocPrefix}05"
                 self'.packages."${aocPrefix}06"
                 self'.packages."${aocPrefix}07"
+                self'.packages."${aocPrefix}08"
               ];
               text =
                 /*
@@ -140,6 +141,9 @@
 
                   echo -e "$IRed""--- Day 7: Lava Flows ---""$Color_Off"
                   ${aocPrefix}07 < ./input/day07.input
+
+                  echo -e "$IGreen""--- Day 8: Word Pass ---""$Color_Off"
+                  ${aocPrefix}08 < ./input/day08.input
                 '';
             };
             day07-z3 = pkgs.stdenv.mkDerivation {
