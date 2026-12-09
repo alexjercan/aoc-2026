@@ -1,0 +1,209 @@
+@import "stdlib"
+
+const CH_F "F" byte.ord -- bot,right
+const CH_7 "7" byte.ord -- bot,left
+const CH_L "L" byte.ord -- top,right
+const CH_J "J" byte.ord -- top,left
+const CH_- "-" byte.ord -- left,right
+const CH_| "|" byte.ord -- top,bot
+const CH_. "." byte.ord -- ?
+const CH_# "#" byte.ord -- obstacle
+
+func parse (string) (array) in -- input, array<string>
+    string.sizeof array.init.with_sz swp while dup string.len 0 > loop
+        "\n" string.split -- arr, line, rest
+        rot' dup2 string.& array.append unwrap pop -- rest, arr
+        swp
+    pool
+
+    pop
+end
+
+func array<string>.print (array) () in
+    match arr in
+        0 while dup arr array.count < loop
+            match idx in
+                arr idx array.get unwrap string.* string.stdout
+                "\n" string.stdout
+                idx 1 +
+            end
+        pool
+
+        pop
+    end
+end
+
+func string.replace_at (string, int, int) (string) in -- str, idx, ch -> str'
+    match str idx ch in
+        idx str string.len < unwrap -- IDK for now
+        str string.str idx ptr.+ ch int.& 1 ptr.@ pop
+        str
+    end
+end
+
+func bool.= (bool, bool) (bool) in
+    dup2 and rot' not swp not and or
+end
+
+-- Bits: top = 1, left = 2, bottom = 4, right = 8.
+func pipe.mask (int) (int) in
+    match ch in
+        ch CH_J = if
+            3
+        else ch CH_| = if
+            5
+        else ch CH_7 = if
+            6
+        else ch CH_L = if
+            9
+        else ch CH_- = if
+            10
+        else ch CH_F = if
+            12
+        else
+            0
+        fi fi fi fi fi fi
+    end
+end
+
+func pipe.fits (int, int, int, int) (bool) in -- mask, side, neighbor, opposite
+    match mask side neighbor opposite in
+        neighbor CH_. = if
+            true
+        else
+            mask side & 0 = neighbor pipe.mask opposite & 0 = bool.=
+        fi
+    end
+end
+
+func pipe.cost (int) (int) in
+    match ch in
+        ch CH_| = if
+            2
+        else ch CH_- = if
+            3
+        else ch CH_F = if
+            5
+        else ch CH_7 = if
+            7
+        else ch CH_L = if
+            11
+        else ch CH_J = if
+            13
+        else
+            0
+        fi fi fi fi fi fi
+    end
+end
+
+func grid.cell (array, int, int) (int) in
+    match arr row col in
+        row 0 >= row arr array.count < and if
+            arr row array.get unwrap string.* match str in
+                col 0 >= col str string.len < and if
+                    str col string.!!
+                else
+                    CH_#
+                fi
+            end
+        else
+            CH_#
+        fi
+    end
+end
+
+func solution.part1.choose_at (array, int, int) (int) in
+    dup3 grid.cell
+    match arr row col ch in
+        ch CH_. = if
+            arr row 1 - col grid.cell
+            arr row col 1 - grid.cell
+            arr row 1 + col grid.cell
+            arr row col 1 + grid.cell
+            match top left bot right in
+                CH_. 0 0 while dup 6 < loop -- choice, count, idx
+                    match choice count idx in
+                        "F7LJ-|" idx string.!! match candidate in
+                            candidate pipe.mask match mask in
+                                mask 1 top 4 pipe.fits
+                                mask 2 left 8 pipe.fits and
+                                mask 4 bot 1 pipe.fits and
+                                mask 8 right 2 pipe.fits and if
+                                    candidate count 1 +
+                                else
+                                    choice count
+                                fi
+                            end
+                        end
+                        idx 1 +
+                    end
+                pool
+                pop 1 = if else pop CH_. fi
+            end
+        else
+            ch
+        fi
+    end
+end
+
+func solution.part1.collapse (array) (int) in -- board -> number of repaired tiles
+    match arr in
+        0 0 while dup arr array.count < loop -- repaired, row
+            arr over array.get unwrap string.* match row str in
+                0 while dup str string.len < loop
+                    match col in
+                        str col string.!! CH_. = if
+                            arr row col solution.part1.choose_at match ch in
+                                ch CH_. = not if
+                                    str col ch string.replace_at pop
+                                    1 +
+                                fi
+                            end
+                        fi
+                        col 1 +
+                    end
+                pool
+                pop
+
+                row 1 +
+            end
+        pool
+
+        pop
+    end
+end
+
+func solution.part1.collapse_all (array) () in
+    match arr in
+        while arr solution.part1.collapse 0 > loop
+        pool
+    end
+end
+
+func solution.part1.print_cost (array) (int) in
+    match arr in
+        0 0 while dup arr array.count < loop -- total, row
+            arr over array.get unwrap string.* match row str in
+                0 while dup str string.len < loop
+                    match col in
+                        str col string.!! pipe.cost row col 1000 * + 1 + * +
+                        col 1 +
+                    end
+                pool pop
+                row 1 +
+            end
+        pool pop
+    end
+end
+
+func solution (string) () in
+    parse
+    dup solution.part1.collapse_all
+    "Part1: " string.stdout dup solution.part1.print_cost int.show string.stdout "\n" string.stdout pop
+end
+
+func main () (int) in
+    string.stdin string.trim_right -- string
+    solution -- ()
+    0
+end

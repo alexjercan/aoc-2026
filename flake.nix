@@ -79,16 +79,18 @@
           // {
             aoc2026 = pkgs.writeShellApplication {
               name = "aoc2026";
-              runtimeInputs = [
-                self'.packages."${aocPrefix}01"
-                self'.packages."${aocPrefix}02"
-                self'.packages."${aocPrefix}03"
-                self'.packages."${aocPrefix}04"
-                self'.packages."${aocPrefix}05"
-                self'.packages."${aocPrefix}06"
-                self'.packages."${aocPrefix}07"
-                self'.packages."${aocPrefix}08"
-              ];
+              runtimeInputs =
+                [
+                  self'.packages."${aocPrefix}01"
+                  self'.packages."${aocPrefix}02"
+                  self'.packages."${aocPrefix}03"
+                  self'.packages."${aocPrefix}04"
+                  self'.packages."${aocPrefix}05"
+                  self'.packages."${aocPrefix}06"
+                  self'.packages."${aocPrefix}07"
+                  self'.packages."${aocPrefix}08"
+                ]
+                ++ lib.optional (builtins.pathExists ./src/day09.stack) self'.packages."${aocPrefix}09";
               text =
                 /*
                 bash
@@ -144,6 +146,10 @@
 
                   echo -e "$IGreen""--- Day 8: Word Pass ---""$Color_Off"
                   ${aocPrefix}08 < ./input/day08.input
+                ''
+                + lib.optionalString (builtins.pathExists ./src/day09.stack) ''
+                  echo -e "$IYellow""--- Day 9: Peaceful Parlor ---""$Color_Off"
+                  ${aocPrefix}09 < ./input/day09.input
                 '';
             };
             day07-z3 = pkgs.stdenv.mkDerivation {
