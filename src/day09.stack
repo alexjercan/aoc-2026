@@ -1,4 +1,7 @@
 @import "stdlib"
+-- most of this day was Clanker assisted
+-- managed to manually solve part1, but part2 was a meh problem IMO, looks nice
+-- but is kind of meh
 
 const CH_F "F" byte.ord -- bot,right
 const CH_7 "7" byte.ord -- bot,left
@@ -189,17 +192,287 @@ func solution.part1.print_cost (array) (int) in
                         str col string.!! pipe.cost row col 1000 * + 1 + * +
                         col 1 +
                     end
-                pool pop
+                pool
+                pop
                 row 1 +
             end
-        pool pop
+        pool
+        pop
+    end
+end
+
+-- A domain is a bit set in F7LJ-| order. Bit 6 is an obstruction.
+const DOMAIN_PIPES 63
+const DOMAIN_BLOCK 64
+const DOMAIN_TOP 44
+const DOMAIN_LEFT 26
+const DOMAIN_BOT 35
+const DOMAIN_RIGHT 21
+
+func domain.from_char (int) (int) in
+    match ch in
+        ch CH_. = if
+            DOMAIN_PIPES
+        else ch CH_# = if
+            DOMAIN_BLOCK
+        else
+            0 while dup "F7LJ-|" swp string.!! ch = not loop 1 + pool
+            1 swp <<
+        fi fi
+    end
+end
+
+func domain.single? (int) (bool) in
+    match d in d 0 > d DOMAIN_BLOCK < and d d 1 - & 0 = and end
+end
+
+func domain.char (int) (int) in
+    match d in
+        0 while dup 1 swp << d = not loop 1 + pool
+        "F7LJ-|" swp string.!!
+    end
+end
+
+func domain.filter (int, int, int, int) (int) in -- domain, side, neighbor, opposite
+    match d side peer opposite in
+        peer opposite & 0 = if
+            d DOMAIN_PIPES side ^ &
+        else peer DOMAIN_PIPES opposite ^ & 0 = peer DOMAIN_BLOCK = not and if
+            d side &
+        else
+            d
+        fi fi
+    end
+end
+
+func domain.narrow (string, int, int) (int) in -- padded board, width, index
+    match board width i in
+        board i string.!!
+        DOMAIN_TOP board i width - string.!! DOMAIN_BOT domain.filter
+        DOMAIN_LEFT board i 1 - string.!! DOMAIN_RIGHT domain.filter
+        DOMAIN_BOT board i width + string.!! DOMAIN_TOP domain.filter
+        DOMAIN_RIGHT board i 1 + string.!! DOMAIN_LEFT domain.filter
+    end
+end
+
+func domain.enqueue (array, string, int) () in
+    match q board i in
+        board i string.!! DOMAIN_BLOCK = not if
+            q i int.& array.append unwrap
+        fi
+    end
+end
+
+func domain.enqueue_neighbors (array, string, int, int) () in
+    match q board width i in
+        q board i width - domain.enqueue
+        q board i 1 - domain.enqueue
+        q board i width + domain.enqueue
+        q board i 1 + domain.enqueue
+    end
+end
+
+func domain.propagate (array, string, int) (bool) in
+    match q board width in
+        true 0 while dup2 q array.count < and loop -- valid, queue index
+            match valid pos in
+                q pos array.get unwrap int.* match i in
+                    board width i domain.narrow match d in
+                        d 0 = if
+                            false
+                        else
+                            d board i string.!! = not if
+                                board i d string.replace_at pop
+                                q board width i domain.enqueue_neighbors
+                            fi
+                            valid
+                        fi
+                    end
+                end
+                pos 1 +
+            end
+        pool
+        pop
+    end
+end
+
+func circuit.next (int, int, int, int) (int) in -- width, current, previous, domain
+    match width i prev d in
+        d DOMAIN_TOP & 0 > i width - prev = not and if
+            i width -
+        else d DOMAIN_LEFT & 0 > i 1 - prev = not and if
+            i 1 -
+        else d DOMAIN_BOT & 0 > i width + prev = not and if
+            i width +
+        else
+            i 1 +
+        fi fi fi
+    end
+end
+
+func circuit.walk (string, int, int) (int) in -- scratch board, width, start -> closed circuit length or zero
+    match board width start in
+        0 -1 start while dup board swp string.!! domain.single? loop -- length, prev, index
+            match count prev i in
+                width i prev board i string.!! circuit.next match next in
+                    board i 0 string.replace_at pop
+                    count 1 + i next
+                end
+            end
+        pool
+        match count prev i in i start = if count else 0 fi end
+    end
+end
+
+func circuit.valid (string, int, int) (bool) in -- no circuit shorter than the total number of traces
+    match board width traces in
+        board 0 board string.len string.substr match scratch in
+            true 0 while dup2 scratch string.len < and loop
+                match valid i in
+                    scratch i string.!! domain.single? if
+                        scratch width i circuit.walk match count in
+                            count 0 = count traces = or
+                        end
+                    else
+                        valid
+                    fi
+                    i 1 +
+                end
+            pool
+            pop
+            scratch string.str ptr.free
+        end
+    end
+end
+
+func domain.count (int) (int) in
+    0 swp while dup 0 > loop
+        match count bits in count 1 + bits bits 1 - & end
+    pool
+    pop
+end
+
+func domain.pick (string) (int) in -- choose a smallest non-singleton domain
+    match board in
+        -1 7 0 while dup board string.len < loop
+            match best size i in
+                board i string.!! domain.count match count in
+                    count 1 > count size < and if i count else best size fi
+                end
+                i 1 +
+            end
+        pool
+        pop2
+    end
+end
+
+func circuit.search (string, int, int) (bool) in
+    match board width traces in
+        board width traces circuit.valid if
+            board domain.pick match i in
+                i 0 < if
+                    true
+                else
+                    false 1 while dup2 DOMAIN_BLOCK < swp not and loop
+                        match solved bit in
+                            board i string.!! bit & 0 > if
+                                board 0 board string.len string.substr match trial in
+                                    trial i bit string.replace_at pop
+                                    int.sizeof array.init.with_sz match q in
+                                        q trial width i domain.enqueue_neighbors
+                                        q trial width domain.propagate
+                                        q array.items ptr.free
+                                    end
+                                    if trial width traces circuit.search else false fi
+                                    dup if
+                                        board string.str trial string.str board string.len ptr.@ pop
+                                    fi
+                                    trial string.str ptr.free
+                                end
+                            else
+                                solved
+                            fi
+                            bit 1 <<
+                        end
+                    pool
+                    pop
+                fi
+            end
+        else
+            false
+        fi
+    end
+end
+
+func circuit.init (array, string, int, array) (int) in -- grid, padded board, width, queue -> traces
+    match arr board width q in
+        0 0 while dup arr array.count 2 + < loop
+            match row in
+                0 while dup width < loop
+                    match col in
+                        row width * col + match i in
+                            arr row 1 - col 1 - grid.cell domain.from_char match d in
+                                board i d string.replace_at pop
+                                d DOMAIN_BLOCK = not if
+                                    q i int.& array.append unwrap
+                                    1 +
+                                fi
+                            end
+                        end
+                        col 1 +
+                    end
+                pool
+                pop
+                row 1 +
+            end
+        pool
+        pop
+    end
+end
+
+func circuit.cost (string, int) (int) in
+    match board width in
+        0 0 while dup board string.len < loop
+            match i in
+                board i string.!! match d in
+                    d DOMAIN_BLOCK = not if
+                        d domain.char pipe.cost
+                        i width / i width % 1 - 1000 * + * +
+                    fi
+                end
+                i 1 +
+            end
+        pool
+        pop
+    end
+end
+
+func solution.part2 (array) () in
+    match arr in
+        arr 0 array.get unwrap string.* string.len 2 + match width in
+            arr array.count 2 + width * dup string.memory-needed ptr.alloc string.init match board in
+                int.sizeof array.init.with_sz match q in
+                    arr board width q circuit.init match traces in
+                        q board width domain.propagate
+                        q array.items ptr.free if board width traces circuit.search else false fi
+                        if
+                            "Part2: " string.stdout board width circuit.cost int.show string.stdout "\n" string.stdout
+                        else
+                            "Part2: no single circuit found\n" string.stdout
+                        fi
+                    end
+                end
+                board string.str ptr.free
+            end
+        end
     end
 end
 
 func solution (string) () in
     parse
     dup solution.part1.collapse_all
-    "Part1: " string.stdout dup solution.part1.print_cost int.show string.stdout "\n" string.stdout pop
+    "Part1: " string.stdout dup solution.part1.print_cost int.show string.stdout "\n" string.stdout
+    solution.part2
 end
 
 func main () (int) in
