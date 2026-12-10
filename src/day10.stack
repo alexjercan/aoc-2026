@@ -1,110 +1,232 @@
 @import "stdlib"
 
-const BYTE_S "S" byte.ord
+const SHELTER "S" byte.ord
+const DENSE_LIMIT 2000000
 
-data ivec2 (int x, int y)
+data grid (array rows, int width, int size)
+data robot (int size, ptr moves, array distances)
+data entry (int state, int g, int f)
+data best_costs (ptr dense, array buckets)
 
-func ivec2.= (ivec2, ivec2) (bool) in
-    match a b in
-        a ivec2.x b ivec2.x =
-        a ivec2.y b ivec2.y =
-        and
+func ints.alloc (int) (ptr) in
+    int.sizeof * match bytes in
+        bytes ptr.alloc 0 bytes ptr.memset
     end
 end
 
-func ivec2.+ (ivec2, ivec2) (ivec2) in
-    match a b in
-        a ivec2.x b ivec2.x +
-        a ivec2.y b ivec2.y +
-        ivec2.init
+func ints.get (ptr, int) (int) in
+    int.sizeof * ptr.+ int.*
+end
+
+func ints.set (ptr, int, int) () in
+    match p i x in
+        p i int.sizeof * ptr.+ x int.& int.sizeof ptr.@ pop
     end
 end
 
-func parse.maze (string) (array) in -- input -> array<string>
-    string.sizeof array.init.with_sz swp while dup string.len 0 > loop -- arr, input
-        "\n" string.split -- arr, line, rest
+func grid.parse (string) (grid) in
+    string.sizeof array.init.with_sz swp while dup string.len 0 > loop
+        "\n" string.split
         rot' dup2 string.& array.append unwrap pop swp
     pool
     pop
-end
-
-func parse (string) (array) in -- array<array<string>>
-    array.sizeof array.init.with_sz swp while dup string.len 0 > loop -- arr, input
-        "\n\n" string.split -- arr, maze, rest
-        rot' parse.maze dup2 array.& array.append unwrap pop swp
-    pool
-    pop
-end
-
-func print.maze (array) () in -- array<strig>
-    match maze in
-        0 while dup maze array.count < loop
-            maze over array.get unwrap string.*
-            string.stdout "\n" string.stdout
-            1 +
-        pool
-        pop
+    dup 0 array.get unwrap string.* string.len match width in
+        dup array.count width * width swp grid.init
     end
 end
 
-func print (array) () in -- array<array<string>>
-    match arr in
-        0 while dup arr array.count < loop
-            arr over array.get unwrap array.*
-            print.maze "\n" string.stdout
-            1 +
-        pool
-        pop
+func grid.at (grid, int) (int) in
+    match map pos in
+        map grid.rows pos map grid.width / array.get unwrap string.* match row in
+            pos map grid.width % match x in
+                x row string.len < if row x string.!! else BYTE_# fi
+            end
+        end
     end
 end
 
-func maze.positions (array, int) (array) in -- maze, tile -> positions
-    match maze tile in
-        ivec2.sizeof array.init.with_sz 0 while dup maze array.count < loop
-            maze over array.get unwrap string.* match y line in
-                0 while dup line string.len < loop
-                    line over string.!! match x ch in
-                        ch tile = if
-                            dup x y ivec2.init ivec2.& array.append unwrap
-                        fi
+-- Directions are up, down, left, right. XOR 1 gives the opposite.
+func grid.step (grid, int, int) (int) in
+    match map p dir in
+        map grid.width match w in
+            dir 0 = if
+                p w -
+            else dir 1 = if
+                p w +
+            else dir 2 = if
+                p w % 0 > if p 1 - else p fi
+            else p w % w 1 - < if p 1 + else p fi fi fi fi
+            match q in
+                q 0 >= q map grid.size < and if
+                    map q grid.at BYTE_# = if p else q fi
+                else
+                    p
+                fi
+            end
+        end
+    end
+end
 
-                        x 1 +
+func component.build (grid, int, ptr) (array) in -- map, start, rank map -> cell IDs
+    match map start ranks in
+        int.sizeof array.init.with_sz match cells in
+            cells start int.& array.append unwrap
+            ranks start 1 ints.set
+            0 while dup cells array.count < loop
+                cells over array.get unwrap int.* 0 + match i p in
+                    0 while dup 4 < loop
+                        match dir in
+                            map p dir grid.step match q in
+                                ranks q ints.get 0 = if
+                                    ranks q cells array.count 1 + ints.set
+                                    cells q int.& array.append unwrap
+                                fi
+                            end
+                            dir 1 +
+                        end
+                    pool
+                    pop
+                    i 1 +
+                end
+            pool
+            pop
+            cells
+        end
+    end
+end
+
+func robot.step (robot, int, int) (int) in
+    match bot p dir in bot robot.moves p 4 * dir + ints.get end
+end
+
+-- Stored distance is 1 + cost; zero means unreachable. Relax backward from
+-- shelters. Mode 4 counts all moves; other modes only count that direction.
+func distances.build (ptr, array, grid, int) (ptr) in
+    match moves cells map mode in
+        cells array.count ints.alloc int.sizeof array.init.with_sz match dist queue in
+            0 while dup cells array.count < loop
+                match i in
+                    map cells i array.get unwrap int.* grid.at SHELTER = if
+                        dist i 1 ints.set
+                        queue i int.& array.append unwrap
+                    fi
+                    i 1 +
+                end
+            pool
+            pop
+            0 while dup queue array.count < loop
+                queue over array.get unwrap int.* 0 + match i p in
+                    dist p ints.get 0 + match base in
+                        0 while dup 4 < loop
+                            match dir in
+                                moves p 4 * dir + ints.get match q in
+                                    dir 1 ^ mode = mode 4 = or if base 1 + else base fi match next in
+                                        dist q ints.get match old in
+                                            old 0 = next old < or if
+                                                dist q next ints.set
+                                                queue q int.& array.append unwrap
+                                            fi
+                                        end
+                                    end
+                                end
+                                dir 1 +
+                            end
+                        pool
+                        pop
                     end
-                pool
-                pop
+                    i 1 +
+                end
+            pool
+            pop
+            queue array.items ptr.free
+            dist
+        end
+    end
+end
 
-                y 1 +
+func robot.build (grid, int) (robot) in
+    match map start in
+        map grid.size ints.alloc match ranks in
+            map start ranks component.build match cells in
+                cells array.count 4 * ints.alloc ptr.sizeof array.init.with_sz match moves tables in
+                    0 while dup cells array.count < loop
+                        cells over array.get unwrap int.* match i p in
+                            0 while dup 4 < loop
+                                match dir in
+                                    moves i 4 * dir + ranks map p dir grid.step ints.get 1 - ints.set
+                                    dir 1 +
+                                end
+                            pool
+                            pop
+                            i 1 +
+                        end
+                    pool
+                    pop
+                    0 while dup 5 < loop
+                        match mode in
+                            tables moves cells map mode distances.build ptr.& array.append unwrap
+                            mode 1 +
+                        end
+                    pool
+                    pop
+                    cells array.count moves tables robot.init
+                end
+                cells array.items ptr.free
+            end
+            ranks ptr.free
+        end
+    end
+end
+
+func robots.build (grid) (array) in
+    match map in
+        robot.sizeof array.init.with_sz 0 while dup map grid.size < loop
+            match p in
+                map p grid.at BYTE_@ = if
+                    dup map p robot.build robot.& array.append unwrap
+                fi
+                p 1 +
             end
         pool
         pop
     end
 end
 
-func maze.at (array, ivec2) (int) in -- maze, s -> ch
-    match maze s in
-        -- TODO: if needed add out of bounds to return `#`
-        maze s ivec2.y array.get unwrap string.* -- line
-        s ivec2.x string.!! -- ch
+func robots.free (array) () in
+    match bots in
+        0 while dup bots array.count < loop
+            bots over array.get unwrap robot.* match i bot in
+                bot robot.moves ptr.free
+                bot robot.distances match tables in
+                    0 while dup tables array.count < loop
+                        tables over array.get unwrap ptr.* ptr.free
+                        1 +
+                    pool
+                    pop
+                    tables array.items ptr.free
+                end
+                i 1 +
+            end
+        pool
+        pop
+        bots array.items ptr.free
     end
 end
 
-func solution.part1.bfs_neighs (array, ivec2) (array) in -- maze, s -> ns
-    match maze s in
-        ivec2.sizeof array.init.with_sz -- ns
-        s 1 0 ivec2.init ivec2.+ maze over maze.at BYTE_# = not if dup2 ivec2.& array.append unwrap fi pop
-        s 0 1 ivec2.init ivec2.+ maze over maze.at BYTE_# = not if dup2 ivec2.& array.append unwrap fi pop
-        s -1 0 ivec2.init ivec2.+ maze over maze.at BYTE_# = not if dup2 ivec2.& array.append unwrap fi pop
-        s 0 -1 ivec2.init ivec2.+ maze over maze.at BYTE_# = not if dup2 ivec2.& array.append unwrap fi pop
+func robot.distance (robot, int, int) (int) in
+    match bot pos mode in
+        bot robot.distances mode array.get unwrap ptr.* pos ints.get 1 -
     end
 end
 
-data bfs_item (ivec2 s, int c)
-
-func array<bfs_item>.contains (array, ivec2) (bool) in -- xs, x -> ok
-    match xs x in
-        false 0 while dup xs array.count < loop
-            xs over array.get unwrap bfs_item.* bfs_item.s match i y in
-                x y ivec2.= or
+-- Part 1 reads each start's ordinary BFS distance (local cell zero).
+func part1 (array) (int) in
+    match bots in
+        0 0 while dup bots array.count < loop
+            bots over array.get unwrap robot.* match i bot in
+                bot 0 4 robot.distance match d in
+                    dup 0 >= d 0 >= and if d + else pop -1 fi
+                end
                 i 1 +
             end
         pool
@@ -112,32 +234,43 @@ func array<bfs_item>.contains (array, ivec2) (bool) in -- xs, x -> ok
     end
 end
 
-func solution.part1.bfs (array, ivec2) (int) in -- maze, s -> cost
-    bfs_item.sizeof array.init.with_sz match maze s queue in
-        queue s 0 bfs_item.init bfs_item.& array.append unwrap
+-- Each robot's cell is a digit with radix equal to its component size.
+func state.space (array) (int) in
+    match bots in
+        1 0 while dup bots array.count < loop
+            bots over array.get unwrap robot.* robot.size match i size in
+                dup 0 > over 9223372036854775807 size / <= and if size * else pop -1 fi
+                i 1 +
+            end
+        pool
+        pop
+    end
+end
 
-        0 false 0 while dup2 queue array.count < swp not and loop
-            queue over array.get unwrap bfs_item.* match fnd i a in
-                maze a bfs_item.s maze.at BYTE_S = if
-                    pop a bfs_item.c
-                    true
-                else
-                    maze a bfs_item.s solution.part1.bfs_neighs match ns in
-                        0 while dup ns array.count < loop
-                            ns over array.get unwrap ivec2.* match j n in
-                                queue n array<bfs_item>.contains not if
-                                    queue n a bfs_item.c 1 + bfs_item.init bfs_item.& array.append unwrap
-                                fi
+func state.step (array, int, int) (int) in
+    match bots state dir in
+        0 1 state 0 while dup bots array.count < loop -- result, stride, rest, robot index
+            bots over array.get unwrap robot.* match result stride rest i bot in
+                result bot rest bot robot.size % dir robot.step stride * +
+                stride bot robot.size *
+                rest bot robot.size /
+                i 1 +
+            end
+        pool
+        pop3
+    end
+end
 
-                                j 1 +
-                            end
-                        pool
-                        pop
-                    end
-
-                    false
-                fi
-
+func state.max_dist (array, int, int) (int) in
+    match bots state mode in
+        0 state 0 while dup bots array.count < loop
+            bots over array.get unwrap robot.* match best rest i bot in
+                bot rest bot robot.size % mode robot.distance match d in
+                    d 0 < best 0 < or if
+                        -1
+                    else best d < if d else best fi fi
+                end
+                rest bot robot.size /
                 i 1 +
             end
         pool
@@ -145,216 +278,109 @@ func solution.part1.bfs (array, ivec2) (int) in -- maze, s -> cost
     end
 end
 
-func solution.part1.bfs_all (array, array) (int) in -- maze, ss -> cost
-    match maze ss in
-        0 0 while dup ss array.count < loop
-            ss over array.get unwrap ivec2.* match i s in
-                maze s solution.part1.bfs +
-
-                i 1 +
-            end
-        pool
-        pop
-    end
-end
-
-func solution.part1 (array) () in -- array<maze>
-    match arr in
-        1 0 while dup arr array.count < loop
-            arr over array.get unwrap array.* match i maze in
-                maze BYTE_@ maze.positions -- p, ss
-                maze swp solution.part1.bfs_all -- p, cost
-                *
-
-                i 1 +
-            end
-        pool
-        pop
-    end
-
-    "Part1: " string.stdout int.show string.stdout "\n" string.stdout
-end
-
-data astar_item (array ss, int g, int f, int key)
-data shelter_dist (array cells, int width)
-
-func shelter_dist.index (shelter_dist, ivec2) (int) in
-    match dist s in
-        s ivec2.y dist shelter_dist.width * s ivec2.x +
-    end
-end
-
-func shelter_dist.get (shelter_dist, ivec2) (int) in
-    match dist s in
-        dist shelter_dist.cells dist s shelter_dist.index array.get unwrap int.*
-    end
-end
-
-func shelter_dist.set (shelter_dist, ivec2, int) () in
-    match dist s d in
-        dist shelter_dist.cells dist s shelter_dist.index d int.& array.set unwrap
-    end
-end
-
--- Work backward from every shelter. With (0,0) every move costs one;
--- otherwise only forward moves in the selected direction cost one.
-func shelter_dist.build (array, ivec2) (shelter_dist) in
-    match maze delta in
-        int.sizeof array.init.with_sz
-        maze 0 array.get unwrap string.* string.len shelter_dist.init match dist in
-            0 while dup maze array.count dist shelter_dist.width * < loop
-                dist shelter_dist.cells -1 int.& array.append unwrap
-                1 +
-            pool
-            pop
-            maze BYTE_S maze.positions match queue in
-                0 while dup queue array.count < loop
-                    queue over array.get unwrap ivec2.* match i s in
-                        dist s 0 shelter_dist.set
-                        i 1 +
-                    end
-                pool
-                pop
-                0 while dup queue array.count < loop
-                    queue over array.get unwrap ivec2.* match i s in
-                        s ivec2.x s ivec2.y ivec2.init match current in
-                            dist current shelter_dist.get 0 + match base in
-                                maze current solution.part1.bfs_neighs match ns in
-                                    0 while dup ns array.count < loop
-                                        ns over array.get unwrap ivec2.* match j n in
-                                            delta 0 0 ivec2.init ivec2.=
-                                            n delta ivec2.+ current ivec2.= or if base 1 + else base fi match next_d in
-                                                dist n shelter_dist.get match old in
-                                                    old 0 < next_d old < or if
-                                                        dist n next_d shelter_dist.set
-                                                        queue n ivec2.& array.append unwrap
-                                                    fi
-                                                end
-                                            end
-                                            j 1 +
-                                        end
-                                    pool
-                                    pop
-                                    ns array.items ptr.free
-                                end
-                            end
-                        end
-                        i 1 +
-                    end
-                pool
-                pop
-                queue array.items ptr.free
-            end
-            dist
-        end
-    end
-end
-
-func shelter_dist.tables (array) (array) in
-    match maze in
-        shelter_dist.sizeof array.init.with_sz match tables in
-            tables maze 0 0 ivec2.init shelter_dist.build shelter_dist.& array.append unwrap
-            tables maze 0 -1 ivec2.init shelter_dist.build shelter_dist.& array.append unwrap
-            tables maze 0 1 ivec2.init shelter_dist.build shelter_dist.& array.append unwrap
-            tables maze -1 0 ivec2.init shelter_dist.build shelter_dist.& array.append unwrap
-            tables maze 1 0 ivec2.init shelter_dist.build shelter_dist.& array.append unwrap
-            tables
-        end
-    end
-end
-
-func shelter_dist.tables.free (array) () in
-    match tables in
-        0 while dup tables array.count < loop
-            tables over array.get unwrap shelter_dist.* shelter_dist.cells array.items ptr.free
-            1 +
-        pool
-        pop
-        tables array.items ptr.free
-    end
-end
-
--- Each command has one direction. For each direction take the largest
--- requirement among robots, then sum those four independent lower bounds.
-func astar.heuristic (array, array) (int) in
-    match tables ss in
-        tables 0 array.get unwrap shelter_dist.* ss astar.max_dist match unit in
+func state.estimate (array, int) (int) in
+    match bots state in
+        bots state 4 state.max_dist match unit in
             unit 0 < if
                 -1
             else
-                0 1 while dup tables array.count < loop
-                    match i in
-                        tables i array.get unwrap shelter_dist.* ss astar.max_dist +
-                        i 1 +
-                    end
-                pool
-                pop
+                bots state 0 state.max_dist bots state 1 state.max_dist +
+                bots state 2 state.max_dist + bots state 3 state.max_dist +
                 dup unit < if pop unit fi
             fi
         end
     end
 end
-func astar.max_dist (shelter_dist, array) (int) in
-    match dist ss in
-        0 0 while dup ss array.count < loop
-            ss over array.get unwrap ivec2.* match i s in
-                dist s shelter_dist.get match d in
-                    d 0 < if
-                        pop -1
-                    else dup 0 >= over d < and if pop d fi fi
+
+func heap.before (array, int, int) (bool) in
+    match heap i j in
+        heap i array.get unwrap entry.* heap j array.get unwrap entry.* match a b in
+            a entry.f b entry.f <
+            a entry.f b entry.f = a entry.g b entry.g > and or
+        end
+    end
+end
+
+func heap.push (array, entry) () in
+    match heap item in
+        heap item entry.& array.append unwrap
+        heap array.count 1 - while dup 0 > loop
+            match i in
+                i 1 - 2 / match parent in
+                    heap i parent heap.before if heap i parent array.swap parent else 0 fi
                 end
-                i 1 +
             end
         pool
         pop
     end
 end
 
-func astar.key (array) (int) in
-    match ss in
-        0 0 while dup ss array.count < loop
-            ss over array.get unwrap ivec2.* match i s in
-                16777619 * s ivec2.x ^ 16777619 * s ivec2.y ^
-                i 1 +
+func heap.pop (array) (entry) in
+    match heap in
+        heap 0 array.get unwrap entry.* match item in
+            item entry.state item entry.g item entry.f entry.init
+        end
+        heap 0 heap array.last unwrap array.set unwrap
+        heap array.pop unwrap
+        0 while dup 2 * 1 + heap array.count < loop
+            match i in
+                i 2 * 1 + match left in
+                    left 1 + match right in
+                        right heap array.count < if
+                            heap right left heap.before if right else left fi
+                        else
+                            left
+                        fi
+                    end
+                    match child in
+                        heap child i heap.before if heap child i array.swap child else heap array.count fi
+                    end
+                end
             end
         pool
         pop
     end
 end
 
-func astar.compare (astar_item, astar_item) (int) in
-    match a b in
-        a astar_item.key b astar_item.key < if
-            -1
-        else a astar_item.key b astar_item.key > if
-            1
+-- Dense lookup for small products. Large products use sorted arrays of
+-- integer keys, direct-indexed by the first robot's local cell.
+func best_costs.init_for (int, int) (best_costs) in
+    match size first_radix in
+        size DENSE_LIMIT <= if
+            size ints.alloc array.sizeof array.init.with_sz
         else
-            a astar_item.ss b astar_item.ss match x y in
-                x array.items y array.items x array.count ivec2.sizeof * ptr.memcmp
-            end
-        fi fi
+            ptr.null array.sizeof array.init.with_sz 0 while dup first_radix < loop
+                match i in
+                    dup entry.sizeof array.init.with_sz array.& array.append unwrap
+                    i 1 +
+                end
+            pool
+            pop
+        fi
+        best_costs.init
     end
 end
 
--- Binary search an ordered array of states. Compare the full positions on key ties.
-func astar.locate (array, astar_item) (int, bool) in
-    match known item in
-        0 known array.count 0 + while dup2 < loop
+func best_costs.bucket (best_costs, int) (array) in
+    match best state in
+        best best_costs.buckets dup array.count state swp % array.get unwrap array.*
+    end
+end
+
+func bucket.locate (array, int) (int, bool) in
+    match bucket state in
+        0 bucket array.count 0 + while dup2 < loop
             match lo hi in
                 lo hi + 2 / match mid in
-                    known mid array.get unwrap astar_item.* item astar.compare 0 < if
-                        mid 1 + hi
-                    else
-                        lo mid
-                    fi
+                    bucket mid array.get unwrap entry.* entry.state state < if mid 1 + hi else lo mid fi
                 end
             end
         pool
         pop
         match i in
             i
-            i known array.count < if
-                known i array.get unwrap astar_item.* item astar.compare 0 =
+            i bucket array.count < if
+                bucket i array.get unwrap entry.* entry.state state =
             else
                 false
             fi
@@ -362,249 +388,137 @@ func astar.locate (array, astar_item) (int, bool) in
     end
 end
 
--- Prefer a deeper state on ties to reach a goal sooner at the same f score.
-func astar.before (array, int, int) (bool) in
-    match heap i j in
-        heap i array.get unwrap astar_item.* heap j array.get unwrap astar_item.* match a b in
-            a astar_item.f b astar_item.f <
-            a astar_item.f b astar_item.f = a astar_item.g b astar_item.g > and or
-        end
-    end
-end
-
-func astar.push (array, astar_item) () in
-    match heap item in
-        heap item astar_item.& array.append unwrap
-        heap array.count 1 - while dup 0 > loop
-            match i in
-                i 1 - 2 / match parent in
-                    heap i parent astar.before if
-                        heap i parent array.swap parent
-                    else
-                        0
-                    fi
-                end
+func best_costs.get (best_costs, int) (int) in
+    match best state in
+        best best_costs.buckets array.count 0 = if
+            best best_costs.dense state ints.get 1 -
+        else
+            best state best_costs.bucket match bucket in
+                bucket state bucket.locate if bucket swp array.get unwrap entry.* entry.g else pop -1 fi
             end
-        pool
-        pop
+        fi
     end
 end
 
-func astar.sift (array) () in
-    match heap in
-        0 while dup 2 * 1 + heap array.count < loop
-            match i in
-                i 2 * 1 + match left in
-                    left 1 + match right in
-                        right heap array.count < if
-                            heap right left astar.before if right else left fi
-                        else
-                            left
-                        fi
-                    end
-                    match child in
-                        heap child i astar.before if
-                            heap child i array.swap child
-                        else
-                            heap array.count
-                        fi
-                    end
-                end
+func best_costs.set (best_costs, entry) () in
+    match best item in
+        best best_costs.buckets array.count 0 = if
+            best best_costs.dense item entry.state item entry.g 1 + ints.set
+        else
+            best item entry.state best_costs.bucket match bucket in
+                bucket item entry.state bucket.locate if
+                    bucket swp item entry.& array.set unwrap
+                else
+                    bucket swp item entry.& array.insert unwrap
+                fi
             end
-        pool
-        pop
+        fi
     end
 end
 
-func astar.pop (array) (astar_item) in
-    match heap in
-        heap 0 array.get unwrap astar_item.* match a in
-            a astar_item.ss a astar_item.g a astar_item.f a astar_item.key astar_item.init
-        end
-        heap 0 heap array.last unwrap array.set unwrap
-        heap array.pop unwrap
-        heap astar.sift
-    end
-end
-
--- Direct-index by the first robot's cell. Each bucket is a sorted array,
--- not a hash table; it only compares states with the same first position.
-func astar.buckets (array) (array) in
-    match tables in
-        tables 0 array.get unwrap shelter_dist.* shelter_dist.cells array.count match size in
-            array.sizeof array.init.with_sz 0 while dup size < loop
-                match i in
-                    dup astar_item.sizeof array.init.with_sz array.& array.append unwrap
-                    i 1 +
-                end
+func best_costs.free (best_costs) () in
+    match best in
+        best best_costs.buckets match buckets in
+            0 while dup buckets array.count < loop
+                buckets over array.get unwrap array.* array.items ptr.free
+                1 +
             pool
             pop
+            buckets array.items ptr.free
         end
+        best best_costs.dense ptr.free
     end
 end
 
-func astar.bucket (array, array, array) (array) in
-    match buckets tables ss in
-        ss array.count 0 = if
-            0
-        else
-            tables 0 array.get unwrap shelter_dist.*
-            ss 0 array.get unwrap ivec2.* shelter_dist.index
-        fi
-        buckets swp array.get unwrap array.*
-    end
-end
-
-func astar.buckets.free (array) () in
-    match buckets in
-        0 while dup buckets array.count < loop
-            buckets over array.get unwrap array.* match i known in
-                0 while dup known array.count < loop
-                    known over array.get unwrap astar_item.* astar_item.ss array.items ptr.free
-                    1 +
-                pool
-                pop
-                known array.items ptr.free
-                i 1 +
-            end
-        pool
-        pop
-        buckets array.items ptr.free
-    end
-end
-
--- This takes ownership of ss. Only the sorted buckets own accepted states.
-func astar.offer (array, array, array, array, int) () in
-    match heap buckets dist ss g in
-        buckets dist ss astar.bucket match known in
-            heap known dist ss g astar.offer_at
-        end
-    end
-end
-
-func astar.offer_at (array, array, array, array, int) () in
-    match heap known dist ss g in
-        dist ss astar.heuristic match h in
-            h 0 < if
-                ss array.items ptr.free
-            else
-                ss g g h + ss astar.key astar_item.init match item in
-                    known item astar.locate match idx found in
-                        found if
-                            known idx array.get unwrap astar_item.* match old in
-                                g old astar_item.g < if
-                                    old astar_item.ss g item astar_item.f item astar_item.key astar_item.init match better in
-                                        known idx better astar_item.& array.set unwrap
-                                        heap better astar.push
-                                    end
-                                fi
-                            end
-                            ss array.items ptr.free
-                        else
-                            known idx item astar_item.& array.insert unwrap
-                            heap item astar.push
-                        fi
-                    end
+func part2.offer (array, best_costs, array, int, int) () in
+    match heap best bots state g in
+        best state best_costs.get match old in
+            old 0 < g old < or if
+                bots state state.estimate match h in
+                    h 0 >= if
+                        state g g h + entry.init match item in
+                            best item best_costs.set
+                            heap item heap.push
+                        end
+                    fi
                 end
             fi
         end
     end
 end
 
-func solution.part2.broadcast (array, array, ivec2) (array) in
-    match maze ss delta in
-        ivec2.sizeof array.init.with_sz 0 while dup ss array.count < loop
-            match i in
-                ss i array.get unwrap ivec2.* match s in
-                    s delta ivec2.+ match next in
-                        dup
-                        maze next maze.at BYTE_# = if s else next fi
-                        ivec2.& array.append unwrap
-                    end
-                end
-                i 1 +
-            end
-        pool
-        pop
-    end
-end
-
-func solution.part2.bfs_neighs (array, array) (array) in -- array<array<ivec2>>
-    match maze ss in
-        array.sizeof array.init.with_sz match ns in
-            ns maze ss 0 -1 ivec2.init solution.part2.broadcast array.& array.append unwrap
-            ns maze ss 0 1 ivec2.init solution.part2.broadcast array.& array.append unwrap
-            ns maze ss -1 0 ivec2.init solution.part2.broadcast array.& array.append unwrap
-            ns maze ss 1 0 ivec2.init solution.part2.broadcast array.& array.append unwrap
-            ns
-        end
-    end
-end
-
-func solution.part2.astar (array, array) (int) in -- maze, starts -> cost or -1
-    match maze ss in
-        maze shelter_dist.tables dup astar.buckets
-        astar_item.sizeof array.init.with_sz match dist buckets heap in
-            heap buckets dist ss 0 astar.offer
-            -1 while dup 0 < heap array.count 0 > and loop
-                heap astar.pop match item in
-                    buckets dist item astar_item.ss astar.bucket match known in
-                        known item astar.locate unwrap match idx in
-                            known idx array.get unwrap astar_item.* astar_item.g item astar_item.g = if
-                                item astar_item.g item astar_item.f = if
-                                    pop item astar_item.g
+func part2 (array) (int) in
+    match bots in
+        bots state.space match size in
+            size 0 < if
+                -2
+            else bots array.count 0 = if
+                0
+            else
+                entry.sizeof array.init.with_sz
+                size bots 0 array.get unwrap robot.* robot.size best_costs.init_for match heap best in
+                    heap best bots 0 0 part2.offer
+                    -1 while dup 0 < heap array.count 0 > and loop
+                        heap heap.pop match item in
+                            best item entry.state best_costs.get item entry.g = if
+                                item entry.g item entry.f = if
+                                    pop item entry.g
                                 else
-                                    maze item astar_item.ss solution.part2.bfs_neighs match nss in
-                                        0 while dup nss array.count < loop
-                                            nss over array.get unwrap array.* match j ns in
-                                                heap buckets dist ns item astar_item.g 1 + astar.offer
-                                                j 1 +
-                                            end
-                                        pool
-                                        pop
-                                        nss array.items ptr.free
-                                    end
+                                    0 while dup 4 < loop
+                                        match dir in
+                                            heap best bots bots item entry.state dir state.step item entry.g 1 + part2.offer
+                                            dir 1 +
+                                        end
+                                    pool
+                                    pop
                                 fi
                             fi
                         end
-                    end
+                    pool
+                    heap array.items ptr.free
+                    best best_costs.free
                 end
-            pool
-            buckets astar.buckets.free
-            heap array.items ptr.free
-            dist shelter_dist.tables.free
+            fi fi
         end
     end
 end
 
-func solution.part2 (array) () in -- array<maze>
-    match arr in
-        1 0 while dup arr array.count < loop
-            arr over array.get unwrap array.* match i maze in
-                maze BYTE_@ maze.positions
-                maze swp solution.part2.astar match cost in
-                    cost 0 < if
-                        pop -1
-                    else dup 0 >= if cost * fi fi
-                end
-
-                i 1 +
-            end
-        pool
-        pop
+func product.add (int, int) (int) in
+    match product cost in
+        product 0 < if
+            product
+        else cost 0 < if cost else product cost * fi fi
     end
-
-    "Part2: " string.stdout int.show string.stdout "\n" string.stdout
 end
 
-func solution (string) () in
-    parse
-    dup solution.part1
-    solution.part2
+func solve (string) () in
+    1 1 rot while dup string.len 0 > loop
+        "\n\n" string.split match p1 p2 region rest in
+            region grid.parse match map in
+                map robots.build match bots in
+                    p1 bots part1 product.add
+                    p2 bots part2 product.add
+                    bots robots.free
+                end
+                map grid.rows array.items ptr.free
+            end
+            rest
+        end
+    pool
+    pop
+    match p1 p2 in
+        "Part1: " string.stdout p1 int.show string.stdout "\n" string.stdout
+        "Part2: " string.stdout
+        p2 -2 = if
+            "joint state does not fit in an int" string.stdout
+        else
+            p2 int.show string.stdout
+        fi
+        "\n" string.stdout
+    end
 end
 
 func main () (int) in
-    string.stdin string.trim_right -- string
-    solution -- ()
+    string.stdin string.trim_right solve
     0
 end

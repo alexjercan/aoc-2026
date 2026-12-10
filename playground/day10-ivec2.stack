@@ -1,0 +1,610 @@
+@import "stdlib"
+
+const BYTE_S "S" byte.ord
+
+data ivec2 (int x, int y)
+
+func ivec2.= (ivec2, ivec2) (bool) in
+    match a b in
+        a ivec2.x b ivec2.x =
+        a ivec2.y b ivec2.y =
+        and
+    end
+end
+
+func ivec2.+ (ivec2, ivec2) (ivec2) in
+    match a b in
+        a ivec2.x b ivec2.x +
+        a ivec2.y b ivec2.y +
+        ivec2.init
+    end
+end
+
+func parse.maze (string) (array) in -- input -> array<string>
+    string.sizeof array.init.with_sz swp while dup string.len 0 > loop -- arr, input
+        "\n" string.split -- arr, line, rest
+        rot' dup2 string.& array.append unwrap pop swp
+    pool
+    pop
+end
+
+func parse (string) (array) in -- array<array<string>>
+    array.sizeof array.init.with_sz swp while dup string.len 0 > loop -- arr, input
+        "\n\n" string.split -- arr, maze, rest
+        rot' parse.maze dup2 array.& array.append unwrap pop swp
+    pool
+    pop
+end
+
+func print.maze (array) () in -- array<strig>
+    match maze in
+        0 while dup maze array.count < loop
+            maze over array.get unwrap string.*
+            string.stdout "\n" string.stdout
+            1 +
+        pool
+        pop
+    end
+end
+
+func print (array) () in -- array<array<string>>
+    match arr in
+        0 while dup arr array.count < loop
+            arr over array.get unwrap array.*
+            print.maze "\n" string.stdout
+            1 +
+        pool
+        pop
+    end
+end
+
+func maze.positions (array, int) (array) in -- maze, tile -> positions
+    match maze tile in
+        ivec2.sizeof array.init.with_sz 0 while dup maze array.count < loop
+            maze over array.get unwrap string.* match y line in
+                0 while dup line string.len < loop
+                    line over string.!! match x ch in
+                        ch tile = if
+                            dup x y ivec2.init ivec2.& array.append unwrap
+                        fi
+
+                        x 1 +
+                    end
+                pool
+                pop
+
+                y 1 +
+            end
+        pool
+        pop
+    end
+end
+
+func maze.at (array, ivec2) (int) in -- maze, s -> ch
+    match maze s in
+        -- TODO: if needed add out of bounds to return `#`
+        maze s ivec2.y array.get unwrap string.* -- line
+        s ivec2.x string.!! -- ch
+    end
+end
+
+func solution.part1.bfs_neighs (array, ivec2) (array) in -- maze, s -> ns
+    match maze s in
+        ivec2.sizeof array.init.with_sz -- ns
+        s 1 0 ivec2.init ivec2.+ maze over maze.at BYTE_# = not if dup2 ivec2.& array.append unwrap fi pop
+        s 0 1 ivec2.init ivec2.+ maze over maze.at BYTE_# = not if dup2 ivec2.& array.append unwrap fi pop
+        s -1 0 ivec2.init ivec2.+ maze over maze.at BYTE_# = not if dup2 ivec2.& array.append unwrap fi pop
+        s 0 -1 ivec2.init ivec2.+ maze over maze.at BYTE_# = not if dup2 ivec2.& array.append unwrap fi pop
+    end
+end
+
+data bfs_item (ivec2 s, int c)
+
+func array<bfs_item>.contains (array, ivec2) (bool) in -- xs, x -> ok
+    match xs x in
+        false 0 while dup xs array.count < loop
+            xs over array.get unwrap bfs_item.* bfs_item.s match i y in
+                x y ivec2.= or
+                i 1 +
+            end
+        pool
+        pop
+    end
+end
+
+func solution.part1.bfs (array, ivec2) (int) in -- maze, s -> cost
+    bfs_item.sizeof array.init.with_sz match maze s queue in
+        queue s 0 bfs_item.init bfs_item.& array.append unwrap
+
+        0 false 0 while dup2 queue array.count < swp not and loop
+            queue over array.get unwrap bfs_item.* match fnd i a in
+                maze a bfs_item.s maze.at BYTE_S = if
+                    pop a bfs_item.c
+                    true
+                else
+                    maze a bfs_item.s solution.part1.bfs_neighs match ns in
+                        0 while dup ns array.count < loop
+                            ns over array.get unwrap ivec2.* match j n in
+                                queue n array<bfs_item>.contains not if
+                                    queue n a bfs_item.c 1 + bfs_item.init bfs_item.& array.append unwrap
+                                fi
+
+                                j 1 +
+                            end
+                        pool
+                        pop
+                    end
+
+                    false
+                fi
+
+                i 1 +
+            end
+        pool
+        pop2
+    end
+end
+
+func solution.part1.bfs_all (array, array) (int) in -- maze, ss -> cost
+    match maze ss in
+        0 0 while dup ss array.count < loop
+            ss over array.get unwrap ivec2.* match i s in
+                maze s solution.part1.bfs +
+
+                i 1 +
+            end
+        pool
+        pop
+    end
+end
+
+func solution.part1 (array) () in -- array<maze>
+    match arr in
+        1 0 while dup arr array.count < loop
+            arr over array.get unwrap array.* match i maze in
+                maze BYTE_@ maze.positions -- p, ss
+                maze swp solution.part1.bfs_all -- p, cost
+                *
+
+                i 1 +
+            end
+        pool
+        pop
+    end
+
+    "Part1: " string.stdout int.show string.stdout "\n" string.stdout
+end
+
+data astar_item (array ss, int g, int f, int key)
+data shelter_dist (array cells, int width)
+
+func shelter_dist.index (shelter_dist, ivec2) (int) in
+    match dist s in
+        s ivec2.y dist shelter_dist.width * s ivec2.x +
+    end
+end
+
+func shelter_dist.get (shelter_dist, ivec2) (int) in
+    match dist s in
+        dist shelter_dist.cells dist s shelter_dist.index array.get unwrap int.*
+    end
+end
+
+func shelter_dist.set (shelter_dist, ivec2, int) () in
+    match dist s d in
+        dist shelter_dist.cells dist s shelter_dist.index d int.& array.set unwrap
+    end
+end
+
+-- Work backward from every shelter. With (0,0) every move costs one;
+-- otherwise only forward moves in the selected direction cost one.
+func shelter_dist.build (array, ivec2) (shelter_dist) in
+    match maze delta in
+        int.sizeof array.init.with_sz
+        maze 0 array.get unwrap string.* string.len shelter_dist.init match dist in
+            0 while dup maze array.count dist shelter_dist.width * < loop
+                dist shelter_dist.cells -1 int.& array.append unwrap
+                1 +
+            pool
+            pop
+            maze BYTE_S maze.positions match queue in
+                0 while dup queue array.count < loop
+                    queue over array.get unwrap ivec2.* match i s in
+                        dist s 0 shelter_dist.set
+                        i 1 +
+                    end
+                pool
+                pop
+                0 while dup queue array.count < loop
+                    queue over array.get unwrap ivec2.* match i s in
+                        s ivec2.x s ivec2.y ivec2.init match current in
+                            dist current shelter_dist.get 0 + match base in
+                                maze current solution.part1.bfs_neighs match ns in
+                                    0 while dup ns array.count < loop
+                                        ns over array.get unwrap ivec2.* match j n in
+                                            delta 0 0 ivec2.init ivec2.=
+                                            n delta ivec2.+ current ivec2.= or if base 1 + else base fi match next_d in
+                                                dist n shelter_dist.get match old in
+                                                    old 0 < next_d old < or if
+                                                        dist n next_d shelter_dist.set
+                                                        queue n ivec2.& array.append unwrap
+                                                    fi
+                                                end
+                                            end
+                                            j 1 +
+                                        end
+                                    pool
+                                    pop
+                                    ns array.items ptr.free
+                                end
+                            end
+                        end
+                        i 1 +
+                    end
+                pool
+                pop
+                queue array.items ptr.free
+            end
+            dist
+        end
+    end
+end
+
+func shelter_dist.tables (array) (array) in
+    match maze in
+        shelter_dist.sizeof array.init.with_sz match tables in
+            tables maze 0 0 ivec2.init shelter_dist.build shelter_dist.& array.append unwrap
+            tables maze 0 -1 ivec2.init shelter_dist.build shelter_dist.& array.append unwrap
+            tables maze 0 1 ivec2.init shelter_dist.build shelter_dist.& array.append unwrap
+            tables maze -1 0 ivec2.init shelter_dist.build shelter_dist.& array.append unwrap
+            tables maze 1 0 ivec2.init shelter_dist.build shelter_dist.& array.append unwrap
+            tables
+        end
+    end
+end
+
+func shelter_dist.tables.free (array) () in
+    match tables in
+        0 while dup tables array.count < loop
+            tables over array.get unwrap shelter_dist.* shelter_dist.cells array.items ptr.free
+            1 +
+        pool
+        pop
+        tables array.items ptr.free
+    end
+end
+
+-- Each command has one direction. For each direction take the largest
+-- requirement among robots, then sum those four independent lower bounds.
+func astar.heuristic (array, array) (int) in
+    match tables ss in
+        tables 0 array.get unwrap shelter_dist.* ss astar.max_dist match unit in
+            unit 0 < if
+                -1
+            else
+                0 1 while dup tables array.count < loop
+                    match i in
+                        tables i array.get unwrap shelter_dist.* ss astar.max_dist +
+                        i 1 +
+                    end
+                pool
+                pop
+                dup unit < if pop unit fi
+            fi
+        end
+    end
+end
+func astar.max_dist (shelter_dist, array) (int) in
+    match dist ss in
+        0 0 while dup ss array.count < loop
+            ss over array.get unwrap ivec2.* match i s in
+                dist s shelter_dist.get match d in
+                    d 0 < if
+                        pop -1
+                    else dup 0 >= over d < and if pop d fi fi
+                end
+                i 1 +
+            end
+        pool
+        pop
+    end
+end
+
+func astar.key (array) (int) in
+    match ss in
+        0 0 while dup ss array.count < loop
+            ss over array.get unwrap ivec2.* match i s in
+                16777619 * s ivec2.x ^ 16777619 * s ivec2.y ^
+                i 1 +
+            end
+        pool
+        pop
+    end
+end
+
+func astar.compare (astar_item, astar_item) (int) in
+    match a b in
+        a astar_item.key b astar_item.key < if
+            -1
+        else a astar_item.key b astar_item.key > if
+            1
+        else
+            a astar_item.ss b astar_item.ss match x y in
+                x array.items y array.items x array.count ivec2.sizeof * ptr.memcmp
+            end
+        fi fi
+    end
+end
+
+-- Binary search an ordered array of states. Compare the full positions on key ties.
+func astar.locate (array, astar_item) (int, bool) in
+    match known item in
+        0 known array.count 0 + while dup2 < loop
+            match lo hi in
+                lo hi + 2 / match mid in
+                    known mid array.get unwrap astar_item.* item astar.compare 0 < if
+                        mid 1 + hi
+                    else
+                        lo mid
+                    fi
+                end
+            end
+        pool
+        pop
+        match i in
+            i
+            i known array.count < if
+                known i array.get unwrap astar_item.* item astar.compare 0 =
+            else
+                false
+            fi
+        end
+    end
+end
+
+-- Prefer a deeper state on ties to reach a goal sooner at the same f score.
+func astar.before (array, int, int) (bool) in
+    match heap i j in
+        heap i array.get unwrap astar_item.* heap j array.get unwrap astar_item.* match a b in
+            a astar_item.f b astar_item.f <
+            a astar_item.f b astar_item.f = a astar_item.g b astar_item.g > and or
+        end
+    end
+end
+
+func astar.push (array, astar_item) () in
+    match heap item in
+        heap item astar_item.& array.append unwrap
+        heap array.count 1 - while dup 0 > loop
+            match i in
+                i 1 - 2 / match parent in
+                    heap i parent astar.before if
+                        heap i parent array.swap parent
+                    else
+                        0
+                    fi
+                end
+            end
+        pool
+        pop
+    end
+end
+
+func astar.sift (array) () in
+    match heap in
+        0 while dup 2 * 1 + heap array.count < loop
+            match i in
+                i 2 * 1 + match left in
+                    left 1 + match right in
+                        right heap array.count < if
+                            heap right left astar.before if right else left fi
+                        else
+                            left
+                        fi
+                    end
+                    match child in
+                        heap child i astar.before if
+                            heap child i array.swap child
+                        else
+                            heap array.count
+                        fi
+                    end
+                end
+            end
+        pool
+        pop
+    end
+end
+
+func astar.pop (array) (astar_item) in
+    match heap in
+        heap 0 array.get unwrap astar_item.* match a in
+            a astar_item.ss a astar_item.g a astar_item.f a astar_item.key astar_item.init
+        end
+        heap 0 heap array.last unwrap array.set unwrap
+        heap array.pop unwrap
+        heap astar.sift
+    end
+end
+
+-- Direct-index by the first robot's cell. Each bucket is a sorted array,
+-- not a hash table; it only compares states with the same first position.
+func astar.buckets (array) (array) in
+    match tables in
+        tables 0 array.get unwrap shelter_dist.* shelter_dist.cells array.count match size in
+            array.sizeof array.init.with_sz 0 while dup size < loop
+                match i in
+                    dup astar_item.sizeof array.init.with_sz array.& array.append unwrap
+                    i 1 +
+                end
+            pool
+            pop
+        end
+    end
+end
+
+func astar.bucket (array, array, array) (array) in
+    match buckets tables ss in
+        ss array.count 0 = if
+            0
+        else
+            tables 0 array.get unwrap shelter_dist.*
+            ss 0 array.get unwrap ivec2.* shelter_dist.index
+        fi
+        buckets swp array.get unwrap array.*
+    end
+end
+
+func astar.buckets.free (array) () in
+    match buckets in
+        0 while dup buckets array.count < loop
+            buckets over array.get unwrap array.* match i known in
+                0 while dup known array.count < loop
+                    known over array.get unwrap astar_item.* astar_item.ss array.items ptr.free
+                    1 +
+                pool
+                pop
+                known array.items ptr.free
+                i 1 +
+            end
+        pool
+        pop
+        buckets array.items ptr.free
+    end
+end
+
+-- This takes ownership of ss. Only the sorted buckets own accepted states.
+func astar.offer (array, array, array, array, int) () in
+    match heap buckets dist ss g in
+        buckets dist ss astar.bucket match known in
+            heap known dist ss g astar.offer_at
+        end
+    end
+end
+
+func astar.offer_at (array, array, array, array, int) () in
+    match heap known dist ss g in
+        dist ss astar.heuristic match h in
+            h 0 < if
+                ss array.items ptr.free
+            else
+                ss g g h + ss astar.key astar_item.init match item in
+                    known item astar.locate match idx found in
+                        found if
+                            known idx array.get unwrap astar_item.* match old in
+                                g old astar_item.g < if
+                                    old astar_item.ss g item astar_item.f item astar_item.key astar_item.init match better in
+                                        known idx better astar_item.& array.set unwrap
+                                        heap better astar.push
+                                    end
+                                fi
+                            end
+                            ss array.items ptr.free
+                        else
+                            known idx item astar_item.& array.insert unwrap
+                            heap item astar.push
+                        fi
+                    end
+                end
+            fi
+        end
+    end
+end
+
+func solution.part2.broadcast (array, array, ivec2) (array) in
+    match maze ss delta in
+        ivec2.sizeof array.init.with_sz 0 while dup ss array.count < loop
+            match i in
+                ss i array.get unwrap ivec2.* match s in
+                    s delta ivec2.+ match next in
+                        dup
+                        maze next maze.at BYTE_# = if s else next fi
+                        ivec2.& array.append unwrap
+                    end
+                end
+                i 1 +
+            end
+        pool
+        pop
+    end
+end
+
+func solution.part2.bfs_neighs (array, array) (array) in -- array<array<ivec2>>
+    match maze ss in
+        array.sizeof array.init.with_sz match ns in
+            ns maze ss 0 -1 ivec2.init solution.part2.broadcast array.& array.append unwrap
+            ns maze ss 0 1 ivec2.init solution.part2.broadcast array.& array.append unwrap
+            ns maze ss -1 0 ivec2.init solution.part2.broadcast array.& array.append unwrap
+            ns maze ss 1 0 ivec2.init solution.part2.broadcast array.& array.append unwrap
+            ns
+        end
+    end
+end
+
+func solution.part2.astar (array, array) (int) in -- maze, starts -> cost or -1
+    match maze ss in
+        maze shelter_dist.tables dup astar.buckets
+        astar_item.sizeof array.init.with_sz match dist buckets heap in
+            heap buckets dist ss 0 astar.offer
+            -1 while dup 0 < heap array.count 0 > and loop
+                heap astar.pop match item in
+                    buckets dist item astar_item.ss astar.bucket match known in
+                        known item astar.locate unwrap match idx in
+                            known idx array.get unwrap astar_item.* astar_item.g item astar_item.g = if
+                                item astar_item.g item astar_item.f = if
+                                    pop item astar_item.g
+                                else
+                                    maze item astar_item.ss solution.part2.bfs_neighs match nss in
+                                        0 while dup nss array.count < loop
+                                            nss over array.get unwrap array.* match j ns in
+                                                heap buckets dist ns item astar_item.g 1 + astar.offer
+                                                j 1 +
+                                            end
+                                        pool
+                                        pop
+                                        nss array.items ptr.free
+                                    end
+                                fi
+                            fi
+                        end
+                    end
+                end
+            pool
+            buckets astar.buckets.free
+            heap array.items ptr.free
+            dist shelter_dist.tables.free
+        end
+    end
+end
+
+func solution.part2 (array) () in -- array<maze>
+    match arr in
+        1 0 while dup arr array.count < loop
+            arr over array.get unwrap array.* match i maze in
+                maze BYTE_@ maze.positions
+                maze swp solution.part2.astar match cost in
+                    cost 0 < if
+                        pop -1
+                    else dup 0 >= if cost * fi fi
+                end
+
+                i 1 +
+            end
+        pool
+        pop
+    end
+
+    "Part2: " string.stdout int.show string.stdout "\n" string.stdout
+end
+
+func solution (string) () in
+    parse
+    dup solution.part1
+    solution.part2
+end
+
+func main () (int) in
+    string.stdin string.trim_right -- string
+    solution -- ()
+    0
+end
