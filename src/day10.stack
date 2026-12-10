@@ -1,0 +1,177 @@
+@import "stdlib"
+
+data ivec2 (int x, int y)
+
+func ivec2.= (ivec2, ivec2) (bool) in
+    match a b in
+        a ivec2.x b ivec2.x =
+        a ivec2.y b ivec2.y =
+        and
+    end
+end
+
+func ivec2.+ (ivec2, ivec2) (ivec2) in
+    match a b in
+        a ivec2.x b ivec2.x +
+        a ivec2.y b ivec2.y +
+        ivec2.init
+    end
+end
+
+func parse.maze (string) (array) in -- input -> array<string>
+    string.sizeof array.init.with_sz swp while dup string.len 0 > loop -- arr, input
+        "\n" string.split -- arr, line, rest
+        rot' dup2 string.& array.append unwrap pop swp
+    pool pop
+end
+
+func parse (string) (array) in -- array<array<string>>
+    array.sizeof array.init.with_sz swp while dup string.len 0 > loop -- arr, input
+        "\n\n" string.split -- arr, maze, rest
+        rot' parse.maze dup2 array.& array.append unwrap pop swp
+    pool pop
+end
+
+func print.maze (array) () in -- array<strig>
+    match maze in
+        0 while dup maze array.count < loop
+            maze over array.get unwrap string.*
+            string.stdout "\n" string.stdout
+            1 +
+        pool pop
+    end
+end
+
+func print (array) () in -- array<array<string>>
+    match arr in
+        0 while dup arr array.count < loop
+            arr over array.get unwrap array.*
+            print.maze "\n" string.stdout
+            1 +
+        pool pop
+    end
+end
+
+func solution.part1.findS (array) (array) in -- maze -> ss
+    match maze in
+        ivec2.sizeof array.init.with_sz 0 while dup maze array.count < loop
+            maze over array.get unwrap string.* match y line in
+                0 while dup line string.len < loop
+                    line over string.!! match x ch in
+                        ch "S" byte.ord = if
+                            dup x y ivec2.init ivec2.& array.append unwrap
+                        fi
+
+                        x 1 +
+                    end
+                pool pop
+
+                y 1 +
+            end
+        pool pop
+    end
+end
+
+func array<ivec2>.contains (array, ivec2) (bool) in -- xs, x -> ok
+    -- NOTE: This works even though it's not the correct type because ivec2 is
+    -- the start of the bfs_item structure, so it's offset zero size is less
+    match xs x in
+        false 0 while dup xs array.count < loop
+            xs over array.get unwrap ivec2.* match i y in
+                x y ivec2.= or
+                i 1 +
+            end
+        pool pop
+    end
+end
+
+func maze.at (array, ivec2) (int) in -- maze, s -> ch
+    match maze s in
+        -- TODO: if needed add out of bounds to return `#`
+        maze s ivec2.y array.get unwrap string.* -- line
+        s ivec2.x string.!! -- ch
+    end
+end
+
+func solution.part1.bfs_neighs (array, ivec2) (array) in -- maze, s -> ns
+    match maze s in
+        ivec2.sizeof array.init.with_sz -- ns
+        s 1 0 ivec2.init ivec2.+ maze over maze.at BYTE_# = not if dup2 ivec2.& array.append unwrap fi pop
+        s 0 1 ivec2.init ivec2.+ maze over maze.at BYTE_# = not if dup2 ivec2.& array.append unwrap fi pop
+        s -1 0 ivec2.init ivec2.+ maze over maze.at BYTE_# = not if dup2 ivec2.& array.append unwrap fi pop
+        s 0 -1 ivec2.init ivec2.+ maze over maze.at BYTE_# = not if dup2 ivec2.& array.append unwrap fi pop
+    end
+end
+
+data bfs_item (ivec2 s, int c)
+
+func solution.part1.bfs (array, ivec2) (int) in -- maze, s -> cost
+    bfs_item.sizeof array.init.with_sz match maze s queue in
+        queue s 0 bfs_item.init bfs_item.& array.append unwrap
+
+        0 false 0 while dup2 queue array.count < swp not and loop
+            queue over array.get unwrap bfs_item.* match fnd i a in
+                maze a bfs_item.s maze.at BYTE_@ = if
+                    pop a bfs_item.c
+                    true
+                else
+                    maze a bfs_item.s solution.part1.bfs_neighs match ns in
+                        0 while dup ns array.count < loop
+                            ns over array.get unwrap ivec2.* match j n in
+                                queue n array<ivec2>.contains not if
+                                    queue n a bfs_item.c 1 + bfs_item.init bfs_item.& array.append unwrap
+                                fi
+
+                                j 1 +
+                            end
+                        pool pop
+                    end
+
+                    false
+                fi
+
+                i 1 +
+            end
+        pool pop2
+    end
+end
+
+func solution.part1.bfs_all (array, array) (int) in -- maze, ss -> cost
+    match maze ss in
+        0 0 while dup ss array.count < loop
+            ss over array.get unwrap ivec2.* match i s in
+                maze s solution.part1.bfs +
+
+                i 1 +
+            end
+        pool pop
+    end
+end
+
+func solution.part1 (array) () in -- array<maze>
+    match arr in
+        1 0 while dup arr array.count < loop
+            arr over array.get unwrap array.* match i maze in
+                maze solution.part1.findS -- p, ss
+                maze swp solution.part1.bfs_all -- p, cost
+                *
+
+                i 1 +
+            end
+        pool pop
+    end
+
+    "Part1: " string.stdout int.show string.stdout "\n" string.stdout
+end
+
+func solution (string) () in
+    parse
+    dup solution.part1
+    pop
+end
+
+func main () (int) in
+    string.stdin string.trim_right -- string
+    solution -- ()
+    0
+end
