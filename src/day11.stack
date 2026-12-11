@@ -1,0 +1,219 @@
+@import "stdlib"
+
+const OP_ADD "+" byte.ord
+const OP_SUB "-" byte.ord
+
+const COND_GT ">" byte.ord
+const COND_LT "<" byte.ord
+
+data cond (int kind, int num)
+data expr (int kind, int num, ptr c) -- cond* if not null
+
+const SKIP_PREFIX_LEN "acc = " string.len
+
+func signed.read (string) (int) in
+    dup 1 string.split_at match text sign digits in
+        sign "-" string.= if
+            0 digits int.read unwrap -
+        else sign "+" string.= if
+            digits int.read unwrap
+        else
+            text int.read unwrap
+        fi fi
+    end
+end
+
+func cond.parse (string) (cond) in -- "if ..."
+    " " string.split swp "if" string.= unwrap
+    " " string.split swp "acc" string.= unwrap
+    " " string.split match c num in
+        c byte.ord num signed.read cond.init
+    end
+end
+
+func expr.parse (string) (expr) in -- line -> expr
+    match line in
+        line SKIP_PREFIX_LEN string.split_at swp "acc = " string.= unwrap
+        -- split by space, if token is "acc" then we have add with `+` and then number and optional if
+        -- if token is not "acc" then we have sub with number `-` and then acc and the optional if
+        " " string.split match bef aft in
+            bef "acc" string.= if
+                aft " " string.split swp "+" string.= unwrap
+                " " string.split match num rest in
+                    OP_ADD num signed.read rest
+                end
+            else
+                aft " " string.split swp "-" string.= unwrap
+                " " string.split match acc rest in
+                    acc "acc" string.= unwrap
+                    OP_SUB bef signed.read rest
+                end
+            fi
+
+            match rest in
+                rest string.len 0 = if
+                    ptr.null
+                else
+                    rest cond.parse cond.&
+                fi
+                expr.init
+            end
+        end
+    end
+end
+
+func parse (string) (array) in
+    expr.sizeof array.init.with_sz match res in
+        while dup string.len 0 > loop
+            "\n" string.split -- line, rest
+            swp expr.parse expr.& res swp array.append unwrap
+        pool
+
+        pop res
+    end
+end
+
+func cond.print (cond) () in
+    match c in
+        "if acc " string.stdout
+        c cond.kind COND_GT = if
+            "> " string.stdout
+        else
+            "< " string.stdout
+        fi
+        c cond.num int.show string.stdout
+    end
+end
+
+func expr.print (expr) () in
+    match e in
+        e expr.kind OP_ADD = if
+            "acc + " string.stdout e expr.num int.show string.stdout
+        else
+            e expr.num int.show string.stdout " - acc" string.stdout
+        fi
+
+        e expr.c match c in
+            c ptr.null ptr.= not if
+                " " string.stdout
+                c cond.* cond.print
+            fi
+        end
+    end
+end
+
+func print (array) () in
+    match arr in
+        0 while dup arr array.count < loop
+            arr over array.get unwrap expr.*
+            expr.print
+            "\n" string.stdout
+            1 +
+        pool
+        pop
+    end
+end
+
+func cond.check (cond, int) (bool) in
+    match c a in
+        c cond.kind COND_GT = if
+            a c cond.num >
+        else
+            a c cond.num <
+        fi
+    end
+end
+
+func expr.apply (expr, int) (int) in
+    match e a in
+        e expr.c ptr.null ptr.= if
+            true
+        else
+            e expr.c cond.* a cond.check
+        fi
+        if
+            e expr.kind OP_ADD = if
+                a e expr.num +
+            else
+                e expr.num a -
+            fi
+        else
+            a
+        fi
+    end
+end
+
+func expr.backward (expr, int, array) () in
+    match e y rs in
+        e expr.kind OP_ADD = if
+            y e expr.num -
+        else
+            e expr.num y -
+        fi
+
+        match x in
+            e expr.c ptr.null ptr.= if
+                rs x int.& array.append unwrap
+            else
+                e expr.c cond.* x cond.check if
+                    rs x int.& array.append unwrap
+                fi
+                e expr.c cond.* y cond.check not if
+                    rs y int.& array.append unwrap
+                fi
+            fi
+        end
+    end
+end
+
+func solution.part1 (array) (int) in
+    match arr in
+        2026 0 while dup arr array.count < loop
+            arr over array.get unwrap expr.* match i e in
+                e swp expr.apply
+
+                i 1 +
+            end
+        pool
+        pop
+    end
+end
+
+func solution.part2 (array) (int) in
+    match arr in
+        int.sizeof array.init.with_sz dup 2026 int.& array.append unwrap
+
+        arr array.count 1 - while dup 0 >= loop -- rs, i
+            arr over array.get unwrap expr.* -- rs, i, e
+            int.sizeof array.init.with_sz -- rs'
+            match rs i e rs1 in
+                0 while dup rs array.count < loop
+                    rs over array.get unwrap int.* match j y in
+                        e y rs1 expr.backward
+                        j 1 +
+                    end
+                pool
+                pop
+
+                rs1 i 1 -
+            end
+        pool
+        pop
+
+        array.count
+    end
+end
+
+func solution (string) () in
+    parse
+    "Part1: " string.stdout dup solution.part1 int.show string.stdout "\n" string.stdout
+    "Part1: " string.stdout dup solution.part2 int.show string.stdout "\n" string.stdout
+
+    pop
+end
+
+func main () (int) in
+    string.stdin string.trim_right
+    solution
+    0
+end

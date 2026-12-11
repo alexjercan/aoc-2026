@@ -91,7 +91,8 @@
                   self'.packages."${aocPrefix}08"
                 ]
                 ++ lib.optional (builtins.pathExists ./src/day09.stack) self'.packages."${aocPrefix}09"
-                ++ lib.optional (builtins.pathExists ./src/day10.stack) self'.packages."${aocPrefix}10";
+                ++ lib.optional (builtins.pathExists ./src/day10.stack) self'.packages."${aocPrefix}10"
+                ++ lib.optional (builtins.pathExists ./src/day11.stack) self'.packages."${aocPrefix}11";
               text =
                 /*
                 bash
@@ -155,6 +156,10 @@
                 + lib.optionalString (builtins.pathExists ./src/day10.stack) ''
                   echo -e "$IRed""--- Day 10: Icy Expanse ---""$Color_Off"
                   ${aocPrefix}10 < ./input/day10.input
+                ''
+                + lib.optionalString (builtins.pathExists ./src/day11.stack) ''
+                  echo -e "$IGreen""--- Day 11: Sprawling Warehouse ---""$Color_Off"
+                  ${aocPrefix}11 < ./input/day11.input
                 '';
             };
             day07-z3 = pkgs.stdenv.mkDerivation {
