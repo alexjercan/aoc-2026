@@ -143,26 +143,101 @@ func expr.apply (expr, int) (int) in
     end
 end
 
-func expr.backward (expr, int, array) () in
-    match e y rs in
-        e expr.kind OP_ADD = if
-            y e expr.num -
-        else
-            e expr.num y -
-        fi
+data interval (int lo, int hi) -- inclusive
 
-        match x in
-            e expr.c ptr.null ptr.= if
-                rs x int.& array.append unwrap
+-- The input arrives in ascending order. Merge adjacent ranges as we go.
+func interval.append (array, int, int) () in
+    match rs lo hi in
+        lo hi <= if
+            rs array.count 0 = if
+                rs lo hi interval.init interval.& array.append unwrap
             else
-                e expr.c cond.* x cond.check if
-                    rs x int.& array.append unwrap
-                fi
-                e expr.c cond.* y cond.check not if
-                    rs y int.& array.append unwrap
-                fi
+                rs array.last unwrap interval.* match last in
+                    lo 1 - last interval.hi <= if
+                        hi last interval.hi > if
+                            rs rs array.count 1 - last interval.lo hi interval.init interval.& array.set unwrap
+                        fi
+                    else
+                        rs lo hi interval.init interval.& array.append unwrap
+                    fi
+                end
+            fi
+        fi
+    end
+end
+
+func interval.clip (array, int, int, cond, bool) () in
+    match out lo hi c executed in
+        -- For <, the executed branch is below the threshold. For >, the
+        -- skipped branch is at or below it. The opposite branch is above.
+        c cond.kind COND_LT = if executed else executed not fi if
+            c cond.num executed if 1 - fi match ceiling in
+                out lo hi ceiling < if hi else ceiling fi interval.append
+            end
+        else
+            c cond.num executed if 1 + fi match floor in
+                out lo floor > if lo else floor fi hi interval.append
+            end
+        fi
+    end
+end
+
+func expr.backward.branch (array, expr, array, bool) () in
+    match rs e out executed in
+        executed e expr.kind OP_SUB = and match reflected in
+            0 while dup rs array.count < loop
+                reflected if dup rs array.count 1 - swp - else dup fi
+                rs swp array.get unwrap interval.* match i r in
+                    reflected if
+                        e expr.num r interval.hi - e expr.num r interval.lo -
+                    else executed if
+                        r interval.lo e expr.num - r interval.hi e expr.num -
+                    else
+                        r interval.lo r interval.hi
+                    fi fi
+                    match lo hi in
+                        e expr.c match c in
+                            c ptr.null ptr.= if
+                                out lo hi interval.append
+                            else
+                                out lo hi c cond.* executed interval.clip
+                            fi
+                        end
+                    end
+                    i 1 +
+                end
+            pool
+            pop
+        end
+    end
+end
+
+-- The guard splits the predecessor number line in two. Emit the lower
+-- half first. Reflection scans the input ranges backward to stay sorted.
+func expr.backward (array, expr, array) () in
+    match rs e out in
+        e expr.c match c in
+            c ptr.null ptr.= if
+                rs e out true expr.backward.branch
+            else
+                c cond.* cond.kind COND_LT = match lower_exec in
+                    rs e out lower_exec expr.backward.branch
+                    rs e out lower_exec not expr.backward.branch
+                end
             fi
         end
+    end
+end
+
+func intervals.count (array) (int) in
+    match rs in
+        0 0 while dup rs array.count < loop
+            rs over array.get unwrap interval.* match i r in
+                r interval.hi r interval.lo - 1 + +
+                i 1 +
+            end
+        pool
+        pop
     end
 end
 
@@ -181,33 +256,29 @@ end
 
 func solution.part2 (array) (int) in
     match arr in
-        int.sizeof array.init.with_sz dup 2026 int.& array.append unwrap
+        interval.sizeof array.init.with_sz dup 2026 2026 interval.append
 
-        arr array.count 1 - while dup 0 >= loop -- rs, i
-            arr over array.get unwrap expr.* -- rs, i, e
-            int.sizeof array.init.with_sz -- rs'
-            match rs i e rs1 in
-                0 while dup rs array.count < loop
-                    rs over array.get unwrap int.* match j y in
-                        e y rs1 expr.backward
-                        j 1 +
-                    end
-                pool
-                pop
-
-                rs1 i 1 -
+        arr array.count 1 - while dup 0 >= loop
+            arr over array.get unwrap expr.*
+            interval.sizeof array.init.with_sz match rs i e prev in
+                rs e prev expr.backward
+                rs array.items ptr.free
+                prev i 1 -
             end
         pool
         pop
 
-        array.count
+        match rs in
+            rs intervals.count
+            rs array.items ptr.free
+        end
     end
 end
 
 func solution (string) () in
     parse
     "Part1: " string.stdout dup solution.part1 int.show string.stdout "\n" string.stdout
-    "Part1: " string.stdout dup solution.part2 int.show string.stdout "\n" string.stdout
+    "Part2: " string.stdout dup solution.part2 int.show string.stdout "\n" string.stdout
 
     pop
 end
