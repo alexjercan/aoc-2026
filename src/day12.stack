@@ -1,0 +1,741 @@
+@import "stdlib"
+
+data grid (int w, int h, ptr s) -- wxh s -> bytes
+
+data room (int ch, grid rs, grid ms) -- name, grids
+
+-- Running example (7 x 7). The parser copies the rows without newlines.
+--
+--   ###.###
+--   #...###
+--   #.#.###
+--   ..#....
+--   #...#.#
+--   ###...#
+--   ###.###
+--
+-- Text rows -> [###.####...####.#.###...]  (flat bytes, row-major)
+func grid.parse (string) (grid) in
+    match input in
+        input "\n" string.index unwrap match w in
+            input string.len 1 + w 1 + / match h in
+                w h * ptr.alloc match p in
+                    0 while dup h < loop -- idx
+                        match idx in
+                            p idx w * ptr.+
+                            input string.str idx w 1 + * ptr.+
+                            w ptr.@ pop
+
+                            idx 1 +
+                        end
+                    pool
+                    pop
+
+                    w h p grid.init
+                end
+            end
+        end
+    end
+end
+
+-- Room "T": + template text + floor-plan text -> T { rs, ms }
+func room.parse (string) (room) in
+    match input in
+        input "\"" string.split swp "Room " string.= unwrap
+        "\":\n\n" string.split swp byte.ord swp
+        "\n\n" string.split swp grid.parse swp grid.parse
+        room.init
+    end
+end
+
+-- Room "T": ... <blank lines> Room "t": ... -> [T, t, ...]
+func parse (string) (array) in -- array<room>
+    room.sizeof array.init.with_sz match res in
+        while dup string.len 0 > loop
+            "\n\n\n" string.split -- room, rest
+            swp room.parse res swp room.& array.append unwrap
+        pool
+        pop
+
+        res
+    end
+end
+
+-- Flat bytes -> one line per row, e.g. ###.### followed by #...###.
+func grid.print (grid) () in
+    match g in
+        0 while dup g grid.h < loop
+            match row in
+                g grid.w g grid.s row g grid.w * ptr.+ string.init string.stdout
+                "\n" string.stdout
+                row 1 +
+            end
+        pool
+        pop
+    end
+end
+
+-- T { rs, ms } -> Room "T":, then the template and floor plan.
+func room.print (room) () in
+    match r in
+        "Room \"" string.stdout r room.ch byte.chr string.stdout "\":\n\n" string.stdout
+        r room.rs grid.print
+        "\n" string.stdout
+        r room.ms grid.print
+    end
+end
+
+-- [T, t, ...] -> formatted room blocks separated by two blank lines.
+func print (array) () in -- array<room>
+    match rooms in
+        0 while dup rooms array.count < loop
+            match i in
+                i 0 > if "\n\n" string.stdout fi
+                rooms i array.get unwrap room.* room.print
+                i 1 +
+            end
+        pool
+        pop
+    end
+end
+
+const FLOOR "." byte.ord
+
+data door_edge (int a, int b, int steps) -- undirected, indexed into doors
+data door_pos (int x, int y) -- separate coordinates, even at the deepest level
+data door_graph (array doors, array edges)
+
+-- Flat cell ID -> byte, e.g. p = 3 -> '.' on the top row.
+func grid.at (grid, int) (int) in
+    match g p in
+        g grid.s p ptr.+ byte.init
+    end
+end
+
+-- Scan the outer floor cells in row order. Digits below are door IDs.
+--
+--   ###0###
+--   #...###
+--   #.#.###
+--   1.#...2
+--   #...#.#
+--   ###...#
+--   ###3###
+--
+-- Door IDs [0, 1, 2, 3] refer to flat cells [3, 21, 27, 45].
+func grid.doors (grid) (array) in
+    match g in
+        int.sizeof array.init.with_sz match doors in
+            0 while dup g grid.w g grid.h * < loop
+                match p in
+                    p g grid.w % match x in
+                        p g grid.w / match y in
+                            x 0 = x g grid.w 1 - = or y 0 = or y g grid.h 1 - = or
+                            g p grid.at FLOOR = and if
+                                doors p int.& array.append unwrap
+                            fi
+                        end
+                    end
+                    p 1 +
+                end
+            pool
+            pop
+            doors
+        end
+    end
+end
+
+-- Wall or seen cell -> skip. Unseen floor -> record distance and enqueue.
+-- The table stores steps + 1: raw 0 means unvisited, raw 1 means start.
+func bfs.visit (grid, array, array, int, int) () in
+    match g dist queue p next in
+        g p grid.at FLOOR = if
+            dist p array.get unwrap int.* 0 = if
+                dist p next int.& array.set unwrap
+                queue p int.& array.append unwrap
+            fi
+        fi
+    end
+end
+
+-- Read the queue from left to right and append newly reached neighbors.
+-- Actual walking distances from door 0 (before the +1 encoding):
+--
+--   ## ## ##  0 ## ## ##
+--   ##  3  2  1 ## ## ##
+--   ##  4 ##  2 ## ## ##
+--    6  5 ##  3  4  5  6
+--   ##  6  5  4 ##  6 ##
+--   ## ## ##  5  6  7 ##
+--   ## ## ##  6 ## ## ##
+func grid.bfs (grid, int) (array) in
+    match g start in
+        int.sizeof array.init.with_sz int.sizeof array.init.with_sz match dist queue in
+            0 while dup g grid.w g grid.h * < loop
+                dist 0 int.& array.append unwrap
+                1 +
+            pool
+            pop
+            g dist queue start 1 bfs.visit
+            0 while dup queue array.count < loop
+                queue over array.get unwrap int.* 0 + match i p in
+                    dist p array.get unwrap int.* 1 + match next in
+                        p g grid.w % match x in
+                            x 0 > if g dist queue p 1 - next bfs.visit fi
+                            x g grid.w 1 - < if g dist queue p 1 + next bfs.visit fi
+                        end
+                        p g grid.w >= if g dist queue p g grid.w - next bfs.visit fi
+                        p g grid.w + g grid.w g grid.h * < if
+                            g dist queue p g grid.w + next bfs.visit
+                        fi
+                    end
+                    i 1 +
+                end
+            pool
+            pop
+            queue array.items ptr.free
+            dist
+        end
+    end
+end
+
+-- Run BFS from each needed door and keep one weighted edge per reachable
+-- pair. The example produces this graph (x is a crossing, not a vertex):
+--
+--                 [0]
+--                 /|\
+--                6 6 6
+--               /  |  \
+--            [1]---x---[2]     horizontal edge [1]--[2] costs 8
+--               \  |  /
+--                6 | 6
+--                 \|/
+--                 [3]
+--
+-- The vertical edge [0]--[3] costs 6. Unreachable pairs have no edge.
+func grid.door_graph (grid) (door_graph) in
+    match g in
+        g grid.doors door_edge.sizeof array.init.with_sz match doors edges in
+            0 while dup 1 + doors array.count < loop
+                match i in
+                    g doors i array.get unwrap int.* grid.bfs match dist in
+                        i 1 + while dup doors array.count < loop
+                            match j in
+                                dist doors j array.get unwrap int.* array.get unwrap int.* match d in
+                                    d 0 > if
+                                        edges i j d 1 - door_edge.init door_edge.& array.append unwrap
+                                    fi
+                                end
+                                j 1 +
+                            end
+                        pool
+                        pop
+                        dist array.items ptr.free
+                    end
+                    i 1 +
+                end
+            pool
+            pop
+            door_pos.sizeof array.init.with_sz match positions in
+                0 while dup doors array.count < loop
+                    doors over array.get unwrap int.* match i p in
+                        positions p g grid.w % p g grid.w / door_pos.init door_pos.& array.append unwrap
+                        i 1 +
+                    end
+                pool
+                pop
+                doors array.items ptr.free
+                positions edges door_graph.init
+            end
+        end
+    end
+end
+
+-- T { rs, ms } -> graph(ms). The recursive template is not used yet.
+func room.door_graph (room) (door_graph) in
+    room.ms grid.door_graph
+end
+
+-- { doors, edges } -> release both backing buffers.
+func door_graph.free (door_graph) () in
+    match graph in
+        graph door_graph.doors array.items ptr.free
+        graph door_graph.edges array.items ptr.free
+    end
+end
+
+-- [1]--8--[2] -> "1 <-> 2: 8 steps". Door positions print as (x, y).
+func door_graph.print (door_graph) () in
+    match graph in
+        graph door_graph.doors match doors in
+            "  Doors:\n" string.stdout
+            0 while dup doors array.count < loop
+                doors over array.get unwrap door_pos.* match i p in
+                    "    " string.stdout i int.show string.stdout ": (" string.stdout
+                    p door_pos.x int.show string.stdout ", " string.stdout
+                    p door_pos.y int.show string.stdout ")\n" string.stdout
+                    i 1 +
+                end
+            pool
+            pop
+        end
+        graph door_graph.edges match edges in
+            "  Edges:\n" string.stdout
+            edges array.count 0 = if "    none\n" string.stdout fi
+            0 while dup edges array.count < loop
+                edges over array.get unwrap door_edge.* match i e in
+                    "    " string.stdout e door_edge.a int.show string.stdout " <-> " string.stdout
+                    e door_edge.b int.show string.stdout ": " string.stdout
+                    e door_edge.steps int.show string.stdout " steps\n" string.stdout
+                    i 1 +
+                end
+            pool
+            pop
+        end
+    end
+end
+
+data room_graph (int name, door_graph graph)
+data tile (int base, door_graph graph) -- local door i -> global vertex base + i
+
+-- [9, t, T, 2] + 'T' -> room T. A missing name is a schematic error.
+func rooms.find (array, int) (room) in
+    match rooms name in
+        0 while rooms over array.get unwrap room.* room.ch name = not loop
+            1 +
+        pool
+        rooms swp array.get unwrap room.*
+    end
+end
+
+-- Rooms [T, t, ...] -> [T: graph(T.ms), t: graph(t.ms), ...].
+-- All placements of a room type share its read-only graph.
+func room_graphs.build (array) (array) in
+    match rooms in
+        room_graph.sizeof array.init.with_sz match types in
+            0 while dup rooms array.count < loop
+                rooms over array.get unwrap room.* match i r in
+                    types r room.ch r room.door_graph room_graph.init room_graph.& array.append unwrap
+                    i 1 +
+                end
+            pool
+            pop
+            types
+        end
+    end
+end
+
+-- Cached graphs + 't' -> graph(t.ms), without running another BFS.
+func room_graphs.get (array, int) (door_graph) in
+    match types name in
+        0 while types over array.get unwrap room_graph.* room_graph.name name = not loop
+            1 +
+        pool
+        types swp array.get unwrap room_graph.* room_graph.graph
+    end
+end
+
+-- Copy one tile's door positions and edges into the larger graph.
+-- Add the tile origin to each position and the tile base to each door ID.
+--
+--   local [0]---6---[1]   base = 4   global [4]---6---[5]
+func tile.place (tile, door_graph, int, int) () in -- tile, out, origin x, origin y
+    match t out ox oy in
+        t tile.graph door_graph.doors match doors in
+            0 while dup doors array.count < loop
+                doors over array.get unwrap door_pos.* match i p in
+                    out door_graph.doors ox p door_pos.x + oy p door_pos.y + door_pos.init door_pos.& array.append unwrap
+                    i 1 +
+                end
+            pool
+            pop
+        end
+        t tile.graph door_graph.edges match edges in
+            0 while dup edges array.count < loop
+                edges over array.get unwrap door_edge.* match i e in
+                    out door_graph.edges
+                    e door_edge.a t tile.base + e door_edge.b t tile.base + e door_edge.steps
+                    door_edge.init door_edge.& array.append unwrap
+                    i 1 +
+                end
+            pool
+            pop
+        end
+    end
+end
+
+-- Compare doors on neighboring tiles and join adjacent cells for one step.
+-- Horizontal doors must share a row. Vertical doors must share a column.
+--
+--       left tile | right tile          top tile  [S]
+--          [R]----1----[L]                          |
+--                 |                       seam  ----1----
+--                                                   |
+--                                     bottom tile [N]
+func tile.connect (tile, tile, door_graph, int, int) () in -- a, b, out, delta x, delta y
+    match a b out dx dy in
+        out door_graph.doors match doors in
+            0 while dup a tile.graph door_graph.doors array.count < loop
+                a tile.base + match u in
+                    doors u array.get unwrap door_pos.* match p in
+                        0 while dup b tile.graph door_graph.doors array.count < loop
+                            dup b tile.base + match v in
+                                doors v array.get unwrap door_pos.* match q in
+                                    p door_pos.x dx + q door_pos.x = p door_pos.y dy + q door_pos.y = and if
+                                        out door_graph.edges u v 1 door_edge.init door_edge.& array.append unwrap
+                                    fi
+                                end
+                            end
+                            1 +
+                        pool
+                        pop
+                    end
+                    u a tile.base - 1 +
+                end
+            pool
+            pop
+        end
+    end
+end
+
+-- Example template: two t placements and two T placements. Each placement
+-- has its own vertex IDs, even when two placements share a cached graph.
+--
+--      t T          +-------+-------+
+--      T t          | t (0) | T (1) |
+--                   |       1       |  1 marks a possible doorway crossing
+--                   +---1---+---1---+
+--                   | T (2) | t (3) |
+--                   |       1       |
+--                   +-------+-------+
+--
+-- Place all internal edges first, then connect right and bottom neighbors
+-- once per seam. The combined graph never contains the full floor grid.
+func grid.stitch (grid, array, int, int) (door_graph) in -- template, types, tile width, tile height
+    match template types w h in
+        tile.sizeof array.init.with_sz
+        door_pos.sizeof array.init.with_sz door_edge.sizeof array.init.with_sz door_graph.init match tiles out in
+            0 while dup template grid.w template grid.h * < loop
+                match i in
+                    out door_graph.doors array.count types template i grid.at room_graphs.get tile.init match t in
+                        tiles t tile.& array.append unwrap
+                        t out i template grid.w % w * i template grid.w / h * tile.place
+                    end
+                    i 1 +
+                end
+            pool
+            pop
+            0 while dup tiles array.count < loop
+                tiles over array.get unwrap tile.* match i t in
+                    i template grid.w % template grid.w 1 - < if
+                        t tiles i 1 + array.get unwrap tile.* out 1 0 tile.connect
+                    fi
+                    i template grid.w + tiles array.count < if
+                        t tiles i template grid.w + array.get unwrap tile.* out 0 1 tile.connect
+                    fi
+                    i 1 +
+                end
+            pool
+            pop
+            tiles array.items ptr.free
+            out
+        end
+    end
+end
+
+data arc (int to, int steps, int next) -- next index plus one; zero ends the list
+data adjacency (array heads, array arcs)
+data search (array dist, array frontier, array settled)
+
+-- A zero-filled work table indexed by vertex ID.
+func ints.zero (int) (array) in
+    match size in
+        int.sizeof array.init.with_sz match xs in
+            0 while dup size < loop
+                xs 0 int.& array.append unwrap
+                1 +
+            pool
+            pop
+            xs
+        end
+    end
+end
+
+-- u: head -> new arc (v, steps) -> previous head -> ... -> 0
+func adjacency.add (adjacency, int, int, int) () in
+    match adj u v steps in
+        adj adjacency.heads adj adjacency.arcs match heads arcs in
+            arcs v steps heads u array.get unwrap int.* arc.init arc.& array.append unwrap
+            heads u arcs array.count int.& array.set unwrap
+        end
+    end
+end
+
+-- Convert each undirected edge into two arcs for fast neighbor lookup.
+func adjacency.build (door_graph) (adjacency) in
+    match graph in
+        graph door_graph.doors array.count ints.zero arc.sizeof array.init.with_sz adjacency.init match adj in
+            graph door_graph.edges match edges in
+                0 while dup edges array.count < loop
+                    edges over array.get unwrap door_edge.* match i e in
+                        adj e door_edge.a e door_edge.b e door_edge.steps adjacency.add
+                        adj e door_edge.b e door_edge.a e door_edge.steps adjacency.add
+                        i 1 +
+                    end
+                pool
+                pop
+            end
+            adj
+        end
+    end
+end
+
+-- Release both adjacency buffers.
+func adjacency.free (adjacency) () in
+    match adj in
+        adj adjacency.heads array.items ptr.free
+        adj adjacency.arcs array.items ptr.free
+    end
+end
+
+-- Offer a candidate step count (encoded as steps + 1). Negative means settled.
+-- An unseen vertex joins the frontier; an improved vertex is already there.
+func dijkstra.relax (search, int, int) () in
+    match work v next in
+        work search.dist match dist in
+            dist v array.get unwrap int.* match old in
+                old 0 = if work search.frontier v int.& array.append unwrap fi
+                old 0 = old next > or if dist v next int.& array.set unwrap fi
+            end
+        end
+    end
+end
+
+-- Scan just the frontier, not all graph vertices. Return its nearest slot.
+func dijkstra.nearest (search) (int) in
+    match work in
+        work search.frontier work search.dist match frontier dist in
+            0 0 0 while dup frontier array.count < loop
+                frontier over array.get unwrap int.* dist swp array.get unwrap int.* match best cost i d in
+                    cost 0 = d cost < or if i d else best cost fi
+                    i 1 +
+                end
+            pool
+            pop2
+        end
+    end
+end
+
+-- source -> frontier -> settled vertices. Keep settled distances for the summary.
+func dijkstra (adjacency, search, int) () in
+    match adj work source in
+        work search.frontier work search.dist match frontier dist in
+            work source 1 dijkstra.relax
+            while frontier array.count 0 > loop
+                work dijkstra.nearest match slot in
+                    frontier slot array.get unwrap int.* 0 + match u in
+                        frontier slot frontier array.count 1 - array.swap
+                        frontier array.pop unwrap
+                        work search.settled u int.& array.append unwrap
+                        dist u array.get unwrap int.* 0 + match cost in
+                            dist u 0 cost - int.& array.set unwrap
+                            adj adjacency.heads u array.get unwrap int.* while dup 0 > loop
+                                1 - adj adjacency.arcs swp array.get unwrap arc.* match a in
+                                    work a arc.to cost a arc.steps + dijkstra.relax
+                                    a arc.next
+                                end
+                            pool
+                            pop
+                        end
+                    end
+                end
+            pool
+        end
+    end
+end
+
+-- Reset only reached vertices before reusing the search buffers.
+func search.reset (search) () in
+    match work in
+        work search.settled match settled in
+            while settled array.count 0 > loop
+                work search.dist settled array.last unwrap int.* 0 int.& array.set unwrap
+                settled array.pop unwrap
+            pool
+        end
+    end
+end
+
+-- Collect the vertex IDs on the outside of the stitched block.
+func door_graph.boundary (door_graph, int, int) (array) in
+    match graph w h in
+        graph door_graph.doors int.sizeof array.init.with_sz match doors boundary in
+            0 while dup doors array.count < loop
+                doors over array.get unwrap door_pos.* match i p in
+                    p door_pos.x 0 = p door_pos.x w 1 - = or
+                    p door_pos.y 0 = p door_pos.y h 1 - = or or if
+                        boundary i int.& array.append unwrap
+                    fi
+                    i 1 +
+                end
+            pool
+            pop
+            boundary
+        end
+    end
+end
+
+-- Assign an output ID only when this outer door has a reachable partner.
+func summary.vertex (array, door_graph, door_graph, int) (int) in
+    match ids graph out old in
+        ids old array.get unwrap int.* dup 0 = if
+            pop
+            out door_graph.doors match doors in
+                doors graph door_graph.doors old array.get unwrap array.append unwrap
+                ids old doors array.count int.& array.set unwrap
+                doors array.count
+            end
+        fi
+        1 -
+    end
+end
+
+-- Keep shortest connections between outer doors, even on the same side.
+--
+--   [outer A]--3--(inner)--4--[outer B]   =>   [A]--7--[B]
+--   [outer C]--2--(dead end)               =>   discard C
+func door_graph.summarize (door_graph, int, int) (door_graph) in
+    match graph w h in
+        graph adjacency.build graph w h door_graph.boundary
+        graph door_graph.doors array.count ints.zero
+        graph door_graph.doors array.count ints.zero
+        int.sizeof array.init.with_sz int.sizeof array.init.with_sz search.init
+        door_pos.sizeof array.init.with_sz door_edge.sizeof array.init.with_sz door_graph.init
+        match adj boundary ids work out in
+            0 while dup 1 + boundary array.count < loop
+                boundary over array.get unwrap int.* match i u in
+                    adj work u dijkstra
+                    i 1 + while dup boundary array.count < loop
+                        boundary over array.get unwrap int.* match j v in
+                            work search.dist v array.get unwrap int.* match d in
+                                d 0 < if
+                                    out door_graph.edges
+                                    ids graph out u summary.vertex ids graph out v summary.vertex
+                                    0 d - 1 - door_edge.init door_edge.& array.append unwrap
+                                fi
+                            end
+                            j 1 +
+                        end
+                    pool
+                    pop
+                    work search.reset
+                    i 1 +
+                end
+            pool
+            pop
+            work search.dist array.items ptr.free
+            work search.frontier array.items ptr.free
+            work search.settled array.items ptr.free
+            ids array.items ptr.free
+            boundary array.items ptr.free
+            adj adjacency.free
+            out
+        end
+    end
+end
+
+-- T.rs + previous-level graphs -> stitched graph -> compact boundary graph.
+func room.summarize (room, array, int, int) (door_graph) in
+    match r types w h in
+        r room.rs types w h grid.stitch match graph in
+            graph r room.rs grid.w w * r room.rs grid.h h * door_graph.summarize
+            graph door_graph.free
+        end
+    end
+end
+
+-- Build precisely one summary per room type at the next level.
+func room_graphs.expand (array, array, int, int) (array) in
+    match rooms types w h in
+        room_graph.sizeof array.init.with_sz match next in
+            0 while dup rooms array.count < loop
+                rooms over array.get unwrap room.* match i r in
+                    next r room.ch r types w h room.summarize room_graph.init room_graph.& array.append unwrap
+                    i 1 +
+                end
+            pool
+            pop
+            next
+        end
+    end
+end
+
+-- All copies are done with this level before its cached graphs are released.
+func room_graphs.free (array) () in
+    match types in
+        0 while dup types array.count < loop
+            types over array.get unwrap room_graph.* room_graph.graph door_graph.free
+            1 +
+        pool
+        pop
+        types array.items ptr.free
+    end
+end
+
+-- The boundary graph already stores exact distances. Pick its cheapest
+-- left-to-right edge. -1 means no crossing.
+func door_graph.crossing (door_graph, int) (int) in
+    match graph w in
+        graph door_graph.doors graph door_graph.edges match doors edges in
+            -1 0 while dup edges array.count < loop
+                edges over array.get unwrap door_edge.* match i e in
+                    doors e door_edge.a array.get unwrap door_pos.* door_pos.x
+                    doors e door_edge.b array.get unwrap door_pos.* door_pos.x match a b in
+                        a 0 = b w 1 - = and b 0 = a w 1 - = and or if
+                            dup 0 < over e door_edge.steps > or if pop e door_edge.steps fi
+                        fi
+                    end
+                    i 1 +
+                end
+            pool
+            pop
+        end
+    end
+end
+
+-- Mundane graphs -> N cached expansion levels -> stitch T once more.
+func solution.crossing (array, int) (int) in
+    match rooms expansions in
+        rooms "T" byte.ord rooms.find match root in
+            rooms room_graphs.build root room.ms grid.w root room.ms grid.h
+            0 while dup expansions < loop
+                match types w h i in
+                    rooms types w h room_graphs.expand
+                    types room_graphs.free
+                    w root room.rs grid.w * h root room.rs grid.h * i 1 +
+                end
+            pool
+            pop
+            match types w h in
+                root types w h room.summarize match graph in
+                    graph w root room.rs grid.w * door_graph.crossing
+                    graph door_graph.free
+                end
+                types room_graphs.free
+            end
+        end
+    end
+end
+
+-- Print the eight-expansion result requested by the puzzle.
+func solution (string) () in
+    parse 8 solution.crossing
+    "Part1: " string.stdout int.show string.stdout "\n" string.stdout
+end
+
+-- stdin -> trim trailing whitespace -> solve -> exit status 0.
+func main () (int) in
+    string.stdin string.trim_right
+    solution
+    0
+end
